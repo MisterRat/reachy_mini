@@ -114,7 +114,22 @@ export interface RobotState {
 
 /** SDK constructor options. */
 export interface ReachyMiniOptions {
+    /**
+     * Where to negotiate WebRTC sessions.
+     *
+     * - `https://…` (default: the hosted central relay): Hugging Face login
+     *   required, works from anywhere.
+     * - `ws://<robot>:8443` / `wss://…`: **local mode**. Talks directly to the
+     *   GStreamer signalling server the robot's daemon runs, on your own
+     *   network. No account, no token, no internet. `localSignalingUrl(host)`
+     *   builds this URL.
+     */
     signalingUrl?: string;
+    /**
+     * ICE servers for the peer connection. Default: none in local mode
+     * (LAN host candidates only), Google's public STUN server otherwise.
+     */
+    iceServers?: RTCIceServer[];
     /**
      * @deprecated The SDK no longer acquires the user's microphone. A silent
      * placeholder audio sender is always set up so apps can `replaceTrack`
