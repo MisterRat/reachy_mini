@@ -489,6 +489,8 @@ def check_and_sync_apps_venv_sdk() -> bool:
     cmd, extra_env = build_install_command(
         extras="",
         git_ref=daemon_info.get("git_ref") if daemon_info["source"] == "git" else None,
+        # Sync from the repository the daemon came from (e.g. a fork).
+        git_url=daemon_info.get("git_url") if daemon_info["source"] == "git" else None,
         version=daemon_info["version"] if daemon_info["source"] != "git" else None,
         python=apps_venv_python,
     )
