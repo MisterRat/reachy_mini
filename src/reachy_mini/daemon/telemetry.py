@@ -96,8 +96,11 @@ def disabled_by_env() -> bool:
         k: os.environ.get(k, "").strip().lower()
         for k in ("REACHY_MINI_TELEMETRY", "DO_NOT_TRACK", "HF_HUB_DISABLE_TELEMETRY")
     }
+    from reachy_mini.utils.offline import offline_mode
+
     return (
-        env["REACHY_MINI_TELEMETRY"] in _FALSY
+        offline_mode()
+        or env["REACHY_MINI_TELEMETRY"] in _FALSY
         or env["DO_NOT_TRACK"] in _TRUTHY
         or env["HF_HUB_DISABLE_TELEMETRY"] in _TRUTHY
     )
@@ -105,7 +108,12 @@ def disabled_by_env() -> bool:
 
 def user_enabled() -> bool:
     """Return the choice from daemon_config.json, or the default when unset."""
+    from reachy_mini.utils.offline import offline_mode
+
     value = startup_app_config.get_telemetry_enabled()
+    if offline_mode():
+        # Fork default: offline means telemetry is off, whatever was saved.
+        return False
     return DEFAULT_ENABLED if value is None else value
 
 

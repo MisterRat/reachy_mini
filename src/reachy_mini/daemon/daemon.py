@@ -296,6 +296,15 @@ class Daemon:
         if not self._media_server:
             return
 
+        from reachy_mini.utils.offline import offline_mode
+
+        if offline_mode():
+            self.logger.info(
+                "Offline mode: central signaling relay disabled "
+                "(local WebRTC on port 8443 is unaffected)"
+            )
+            return
+
         hf_token = hf_auth.get_hf_token()
         if not hf_token:
             self.logger.info("No HF token found, central signaling relay disabled")
@@ -841,6 +850,11 @@ class Daemon:
         # deep inside `update_reachy_mini`.
         if not self.wireless_version:
             return "start_update is only supported on Reachy Mini Wireless"
+
+        from reachy_mini.utils.offline import OFFLINE_MESSAGE, offline_mode
+
+        if offline_mode():
+            return OFFLINE_MESSAGE
 
         # Local import: keeps the wireless-update dependency chain out of
         # the daemon module's import-time graph (matches routers/update.py).

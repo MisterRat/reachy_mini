@@ -63,6 +63,20 @@ The host CDN bundles live under the same package:
 
 Both bundles auto-install the SDK on `window.ReachyMini` at load time, so an app that uses the host no longer needs a separate `<script type="module">` to expose the SDK.
 
+## Local mode (no account, no cloud)
+
+Give the SDK a `ws://` URL for the robot's own signalling server and it skips
+Hugging Face entirely:
+
+```js
+import { ReachyMini, localSignalingUrl } from '@pollen-robotics/reachy-mini-sdk';
+
+const robot = new ReachyMini({ signalingUrl: localSignalingUrl('reachy-mini.local') }); // ws://reachy-mini.local:8443
+await robot.autoConnect();
+```
+
+No `authenticate()`/`login()`, no token, no public STUN server. See `examples/local-test/`.
+
 ## Quick start (SDK only)
 
 ```js
