@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reachy Mini — local connection test</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 20px; background: #f5f5f4; color: #1c1917; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 16px; color: #57534e; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  input[type=text] { padding: 6px 8px; width: 220px; }
+  button { padding: 6px 12px; cursor: pointer; }
+  #status { font-weight: 600; }
+  #status.ok { color: #15803d; }
+  .grid { display: grid; grid-template-columns: minmax(320px, 640px) 280px; gap: 16px; align-items: start; }
+  video { width: 100%; background: #000; border-radius: 6px; aspect-ratio: 16/9; }
+  label { display: grid; grid-template-columns: 90px 1fr; gap: 8px; align-items: center; font-size: 14px; }
+  pre { background: #fff; border: 1px solid #e7e5e4; padding: 8px; font-size: 12px; max-height: 180px; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>Reachy Mini — local connection test</h1>
+<p class="sub">Connects straight to the robot or simulator on your network. No account, no cloud.</p>
+<div class="row">
+  <input id="host" type="text" placeholder="robot IP or hostname">
+  <button id="connect">Connect</button>
+  <button id="disconnect">Disconnect</button>
+  <span id="status">Not connected</span>
+</div>
+<div class="grid">
+  <video id="video" autoplay playsinline muted></video>
+  <div>
+    <div class="row"><button id="wake">Wake up</button><button id="sleep">Sleep</button><button id="center">Center</button></div>
+    <label>Head roll <input id="roll" type="range" min="-30" max="30" value="0"></label>
+    <label>Head pitch <input id="pitch" type="range" min="-30" max="30" value="0"></label>
+    <label>Head yaw <input id="yaw" type="range" min="-60" max="60" value="0"></label>
+    <label>Antenna R <input id="antR" type="range" min="-90" max="90" value="0"></label>
+    <label>Antenna L <input id="antL" type="range" min="-90" max="90" value="0"></label>
+    <label>Body yaw <input id="body" type="range" min="-90" max="90" value="0"></label>
+    <pre id="state"></pre>
+  </div>
+</div>
+<pre id="log"></pre>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

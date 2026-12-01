@@ -64,6 +64,7 @@
 
 export { ReachyMini } from './lib/reachy-mini.js';
 export { degToRad, radToDeg, rpyToMatrix, matrixToRpy } from './lib/math.js';
+export { isLocalSignalingUrl, localSignalingUrl } from './lib/local-signaling.js';
 /** Fleet-watching SSE listener (roles=["listener"], no peer slot).
  *  For pickers/scan screens that must NOT claim the token's 1:1
  *  peer slot; close() it before starting an SDK session. */

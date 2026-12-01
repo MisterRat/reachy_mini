@@ -434,6 +434,11 @@ class GstMediaServer:
 
             configured = get_turn_enabled()
             enable_turn = True if configured is None else configured
+        from reachy_mini.utils.offline import offline_mode
+
+        if offline_mode():
+            # TURN credentials come from a hosted service: never in offline mode.
+            enable_turn = False
         # Refreshed off-thread so `_consumer_added` can read credentials
         # without doing I/O on the thread that builds the SDP offer.
         # None when relay candidates are disabled.
@@ -511,6 +516,12 @@ class GstMediaServer:
         meta_structure.set_value("name", "reachymini")
         webrtcsink.set_property("meta", meta_structure)
         webrtcsink.set_property("run-signalling-server", True)
+        from reachy_mini.utils.offline import offline_mode
+
+        if offline_mode():
+            # webrtcsink defaults to Google's public STUN server; on a LAN the
+            # host candidates are all a session needs.
+            webrtcsink.set_property("stun-server", None)
 
         webrtcsink.connect("consumer-added", self._consumer_added)
         webrtcsink.connect("consumer-removed", self._consumer_removed)
