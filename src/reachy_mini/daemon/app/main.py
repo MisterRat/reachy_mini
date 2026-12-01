@@ -184,12 +184,17 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
 
         # Pre-download recorded move datasets in background to avoid delays on first play
         # This runs in asyncio's default ThreadPoolExecutor (fire and forget)
-        if args.preload_datasets:
+        from reachy_mini.utils.offline import offline_mode
+
+        if offline_mode():
+            if args.preload_datasets or args.dataset_update_interval_hours > 0:
+                logger.info("Offline mode: recorded-move datasets are not downloaded")
+        elif args.preload_datasets:
             loop = asyncio.get_event_loop()
             loop.run_in_executor(None, preload_with_logging)
 
         # Start periodic dataset updater if enabled (interval > 0)
-        if args.dataset_update_interval_hours > 0:
+        if args.dataset_update_interval_hours > 0 and not offline_mode():
             dataset_updater_task = asyncio.create_task(
                 dataset_updater(args.dataset_update_interval_hours)
             )
@@ -536,6 +541,17 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
 </body>
 </html>"""
 
+    from reachy_mini.utils.offline import offline_mode as _offline_mode
+
+    if _offline_mode():
+        # The upstream page pulls its images from hosted Spaces.
+        REDIRECT_HTML = (
+            '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'
+            '<title>Reachy Mini daemon</title></head><body style="font-family:sans-serif">'
+            "<h1>Reachy Mini daemon</h1><p>Running in offline mode. "
+            'REST API reference: <a href="/docs">/docs</a>.</p></body></html>'
+        )
+
     @app.get("/")
     async def dashboard() -> HTMLResponse:
         """Redirect to the desktop app download page."""
@@ -631,6 +647,9 @@ def access_log_filter(record: logging.LogRecord) -> bool:
 
 def run_app(args: Args) -> None:
     """Run the FastAPI app with Uvicorn."""
+    from reachy_mini.utils.offline import apply_offline_env
+
+    apply_offline_env()
     # Handlers are installed by configure_root_logging() in main(), before the
     # startup checks; this is only the handle used by the hooks below.
     root_logger = logging.getLogger()
