@@ -75,7 +75,9 @@ const robot = new ReachyMini({ signalingUrl: localSignalingUrl('reachy-mini.loca
 await robot.autoConnect();
 ```
 
-No `authenticate()`/`login()`, no token, no public STUN server. See `examples/local-test/`.
+No `authenticate()`/`login()`, no Hugging Face token, no public STUN server. If the robot
+requires an access token (see `FORK.md`), pass it: `new ReachyMini({ signalingUrl, token })`.
+See `examples/local-test/`.
 
 ## Quick start (SDK only)
 

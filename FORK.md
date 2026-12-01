@@ -27,6 +27,29 @@ internet connections**:
 
 Set `REACHY_MINI_OFFLINE=0` to get the upstream behaviour back.
 
+### Access token (blocks other devices without it)
+
+Give the daemon a token and every connection from **another device** must carry
+it: the REST API, the WebSockets and the WebRTC signalling on port 8443.
+Connections from the robot itself (apps running on it, the daemon's own
+services) are never affected.
+
+- The daemon reads `REACHY_MINI_ACCESS_TOKEN`, or the file
+  `~/.config/reachy_mini/access_token` (or `$REACHY_MINI_ACCESS_TOKEN_FILE`).
+  No token = upstream behaviour (open on the network), with a warning in the log.
+- Clients send `Authorization: Bearer <token>`, `X-Reachy-Token: <token>` or
+  `?token=<token>` (browsers' WebSockets can't set headers).
+- Python SDK: `ReachyMini(host=..., token="...")` or `REACHY_MINI_ACCESS_TOKEN`.
+- JavaScript SDK (local mode): `new ReachyMini({ signalingUrl, token })`.
+- GStreamer's signalling server has no authentication of its own, so with a
+  token it moves to `127.0.0.1:8444` and a small token-checking relay takes
+  port 8443.
+
+The daemon swap tool in
+[Reachy_Mini_Local_Studio](https://github.com/MisterRat/Reachy_Mini_Local_Studio/tree/main/tools/daemon-swap)
+creates a random token when it installs this daemon, shows it with a Copy button,
+and can replace it later.
+
 ### Local mode for the JavaScript SDK
 
 Pass a `ws://` signaling URL and the SDK connects **straight to the robot's own

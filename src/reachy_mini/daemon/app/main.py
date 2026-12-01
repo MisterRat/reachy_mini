@@ -429,6 +429,22 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
     # headers; requests without an Origin (curl, SDK, native apps) pass through.
     app.add_middleware(LocalNetworkGuardMiddleware)
 
+    # Fork: network clients must present the access token, if one is set
+    # (see reachy_mini.utils.access_token). Added before CORS so CORS stays
+    # outermost and a 401 still carries its headers.
+    from reachy_mini.utils.access_token import daemon_token
+
+    access_token = daemon_token()
+    if access_token:
+        from reachy_mini.daemon.app.middleware import AccessTokenMiddleware
+
+        app.add_middleware(AccessTokenMiddleware, token=access_token)
+        logger.info("Access token required for network clients")
+    else:
+        logger.warning(
+            "No access token set: any device on the network can control the robot"
+        )
+
     # Restrict cross-origin access to local browser tooling and the native app
     # webviews (see CORS_ORIGIN_REGEX); everything else is same-origin or WebRTC.
     app.add_middleware(

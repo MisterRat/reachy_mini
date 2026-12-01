@@ -37,6 +37,7 @@ from reachy_mini.io.protocol import (
     TaskRequest,
     server_msg_adapter,
 )
+from reachy_mini.utils.access_token import auth_headers
 
 logger = logging.getLogger(__name__)
 
@@ -135,7 +136,7 @@ class WSClient(AbstractClient):
             return ws_sync.connect(
                 self._uri,
                 compression=compression,
-                additional_headers={"X-Reachy-Client": _client_header()},
+                additional_headers={"X-Reachy-Client": _client_header(), **auth_headers()},
             )
         except (OSError, websockets.exceptions.InvalidHandshake, TimeoutError) as e:
             raise ConnectionError(f"Failed to connect to {self._uri}: {e}") from e
@@ -438,7 +439,7 @@ class WSClient(AbstractClient):
         """
         url = f"http://{self.host}:{self.port}{path}"
         try:
-            resp = requests.post(url, timeout=10)
+            resp = requests.post(url, headers=auth_headers(), timeout=10)
             resp.raise_for_status()
             return True
         except requests.RequestException as e:
