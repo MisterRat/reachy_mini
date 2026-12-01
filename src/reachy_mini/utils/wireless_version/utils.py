@@ -22,6 +22,7 @@ def build_install_command(
     extras: str,
     *,
     git_ref: str | None = None,
+    git_url: str | None = None,
     version: str | None = None,
     pre_release: bool = False,
     python: Path | None = None,
@@ -41,6 +42,8 @@ def build_install_command(
         extras: Pip extras string, e.g. ``"gstreamer"`` or
             ``"wireless-version, gstreamer"``.
         git_ref: If set, install from this GitHub tag/branch.
+        git_url: Repository to install *git_ref* from (default: upstream
+            GitHub repo). Lets a fork keep installing from itself.
         version: If set (and *git_ref* is ``None``), pin to this PyPI version.
         pre_release: If ``True`` (and neither *git_ref* nor *version* is set),
             add ``--pre`` to allow pre-release versions.
@@ -76,8 +79,10 @@ def build_install_command(
     # --- Package, extra args & env ---
     if git_ref:
         logger.info(f"Installing from git ref: {git_ref}")
-        git_url = f"git+https://github.com/{GITHUB_REPO}.git@{git_ref}"
-        git_package = f"reachy-mini[{extras}] @ {git_url}"
+        repo_url = git_url or f"https://github.com/{GITHUB_REPO}.git"
+        if not repo_url.startswith("git+"):
+            repo_url = f"git+{repo_url}"
+        git_package = f"reachy-mini[{extras}] @ {repo_url}@{git_ref}"
         # Step 1: force reinstall the package without the dependencies
         step1 = shlex.join(
             base + [git_package, "--force-reinstall", "--no-deps", "--no-cache-dir"]
