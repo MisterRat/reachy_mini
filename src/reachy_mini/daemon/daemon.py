@@ -296,19 +296,31 @@ class Daemon:
         if not self._media_server:
             return
 
-        from reachy_mini.utils.offline import offline_mode
+        from reachy_mini.utils.relay_config import CUSTOM, relay_settings, relay_token
 
-        if offline_mode():
+        relay_cfg = relay_settings()
+        if not relay_cfg.enabled:
             self.logger.info(
-                "Offline mode: central signaling relay disabled "
+                "Remote access off: no relay "
                 "(local WebRTC on port 8443 is unaffected)"
             )
             return
 
-        hf_token = hf_auth.get_hf_token()
+        hf_token = relay_token()
         if not hf_token:
-            self.logger.info("No HF token found, central signaling relay disabled")
+            self.logger.info(
+                "No %s token, remote access relay disabled",
+                "relay" if relay_cfg.provider == CUSTOM else "HF",
+            )
             return
+
+        if relay_cfg.provider == CUSTOM and relay_cfg.command_link:
+            try:
+                from reachy_mini.media.command_link import start_command_link
+
+                start_command_link(relay_cfg.url, hf_token, lambda: self.robot_name)
+            except Exception as e:  # noqa: BLE001 - the relay can still run
+                self.logger.warning(f"Failed to start the command link: {e}")
 
         try:
             from reachy_mini.media.central_signaling_relay import start_central_relay
@@ -323,6 +335,7 @@ class Daemon:
 
             self.logger.info("Starting central signaling relay...")
             relay = await start_central_relay(
+                central_uri=relay_cfg.url,
                 hf_token=hf_token,
                 robot_name=self.robot_name,
                 transport=transport,
@@ -349,6 +362,12 @@ class Daemon:
 
     async def _stop_central_signaling_relay(self) -> None:
         """Stop the central signaling relay."""
+        try:
+            from reachy_mini.media.command_link import stop_command_link
+
+            await asyncio.to_thread(stop_command_link)
+        except Exception as e:
+            self.logger.debug(f"Error stopping the command link: {e}")
         try:
             from reachy_mini.media.central_signaling_relay import stop_central_relay
 
