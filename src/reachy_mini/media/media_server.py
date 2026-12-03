@@ -434,10 +434,11 @@ class GstMediaServer:
 
             configured = get_turn_enabled()
             enable_turn = True if configured is None else configured
-        from reachy_mini.utils.offline import offline_mode
+        from reachy_mini.utils.relay_config import relay_settings
 
-        if offline_mode():
-            # TURN credentials come from a hosted service: never in offline mode.
+        if not relay_settings().enabled:
+            # TURN credentials come from the relay's service: only with remote
+            # access turned on (Hugging Face or your own relay).
             enable_turn = False
         # Refreshed off-thread so `_consumer_added` can read credentials
         # without doing I/O on the thread that builds the SDP offer.
@@ -540,12 +541,17 @@ class GstMediaServer:
             webrtcsink.get_property("signaller").set_property(
                 "uri", f"ws://127.0.0.1:{INTERNAL_PORT}"
             )
-        from reachy_mini.utils.offline import offline_mode
+        from reachy_mini.utils.relay_config import relay_settings
 
-        if offline_mode():
+        relay = relay_settings()
+        if not relay.enabled:
             # webrtcsink defaults to Google's public STUN server; on a LAN the
             # host candidates are all a session needs.
             webrtcsink.set_property("stun-server", None)
+        elif relay.stun:
+            # Remote access on: the chosen relay's STUN server (Cloudflare's for
+            # your own relay, Google's for Hugging Face as upstream).
+            webrtcsink.set_property("stun-server", relay.stun)
 
         webrtcsink.connect("consumer-added", self._consumer_added)
         webrtcsink.connect("consumer-removed", self._consumer_removed)

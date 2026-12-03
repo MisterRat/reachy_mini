@@ -3,8 +3,10 @@
 Default ON in this fork. With offline mode the daemon:
 
 * sends no telemetry (PostHog),
-* never starts the Hugging Face central signaling relay, even with an HF token,
-* fetches no TURN credentials and uses no public STUN server for WebRTC,
+* starts no remote access relay and fetches no TURN credentials, and uses no
+  public STUN server for WebRTC, unless remote access is turned on (Hugging
+  Face's relay or your own, see :mod:`reachy_mini.utils.relay_config`);
+  turning it on enables only that relay and its TURN service,
 * does not download or refresh recorded-move datasets in the background,
 * does not query the Hugging Face app store or check for app / daemon updates.
 
