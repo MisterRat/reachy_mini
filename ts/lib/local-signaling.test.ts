@@ -181,3 +181,24 @@ describe('ReachyMini in local mode', () => {
         expect(robot.state).toBe('disconnected');
     });
 });
+
+describe('access token', () => {
+    it('adds the token to the signalling url', async () => {
+        const robot = new ReachyMini({ signalingUrl: 'ws://robot:8443', token: 'abc/+=' });
+        await robot.connect();
+        const url = new URL(FakeServerSocket.instances[0]!.url);
+        expect(url.searchParams.get('token')).toBe('abc/+=');
+        expect(url.host).toBe('robot:8443');
+        robot.disconnect();
+    });
+
+    it('is ignored for the hosted relay', () => {
+        const robot = new ReachyMini({ token: 'abc' }) as unknown as { _signalingUrl: string };
+        expect(robot._signalingUrl).not.toContain('token');
+    });
+
+    it('withAccessToken replaces an existing token', async () => {
+        const { withAccessToken } = await import('./local-signaling.js');
+        expect(withAccessToken('ws://r:8443/?token=old', 'new')).toBe('ws://r:8443/?token=new');
+    });
+});

@@ -113,6 +113,7 @@ class ReachyMini:
         log_level: str = "INFO",
         media_backend: str = "default",
         localhost_only: Optional[bool] = None,
+        token: Optional[str] = None,
     ) -> None:
         """Initialize the Reachy Mini robot.
 
@@ -141,11 +142,19 @@ class ReachyMini:
                 same machine as the daemon, otherwise WebRTC), ``"no_media"`` to
                 skip all media, or a specific ``MediaBackend`` value name.
 
+            token (str | None): Access token, needed when the robot requires one
+                and this program runs on another machine. Defaults to the
+                ``REACHY_MINI_ACCESS_TOKEN`` environment variable.
+
         It will try to connect to the daemon, and if it fails, it will raise an exception.
 
         """
         self.logger = logging.getLogger(__name__)
         self.logger.setLevel(log_level)
+        if token:
+            from reachy_mini.utils.access_token import set_client_token
+
+            set_client_token(token)
         self.robot_name = robot_name
         self.host = host
         self.port = port

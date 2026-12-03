@@ -33,6 +33,24 @@ export function localSignalingUrl(host: string, port = 8443): string {
     return /:\d+$/.test(h) && !h.endsWith(']') ? `ws://${h}` : `ws://${h}:${port}`;
 }
 
+/** `url` with the robot's access token added as `?token=` (replacing any existing one). */
+export function withAccessToken(url: string, token: string): string {
+    const u = new URL(url);
+    u.searchParams.set('token', token);
+    return u.toString();
+}
+
+/** `url` with any access token masked, for messages and logs. */
+export function redactToken(url: string): string {
+    try {
+        const u = new URL(url);
+        if (u.searchParams.has('token')) u.searchParams.set('token', '***');
+        return u.toString();
+    } catch {
+        return url;
+    }
+}
+
 /** Request type → reply types that settle it. */
 const REPLIES: Record<string, string[]> = {
     list: ['list'],
@@ -77,7 +95,7 @@ export class LocalSignaling {
                 reject(err);
             };
             const timer = setTimeout(
-                () => fail(new Error(`signaling: no welcome from ${this._url}`)),
+                () => fail(new Error(`signaling: no welcome from ${redactToken(this._url)}`)),
                 timeoutMs,
             );
             if (signal) {
@@ -117,14 +135,20 @@ export class LocalSignaling {
                 this._onMessage(msg);
             };
             ws.onerror = () => {
-                if (!settled) fail(new Error(`signaling: cannot connect to ${this._url}`));
+                if (!settled) {
+                    const hasToken = new URL(this._url).searchParams.has('token');
+                    fail(new Error(`signaling: cannot connect to ${redactToken(this._url)} `
+                        + `(is the robot on and reachable?${hasToken
+                            ? ' Is the access token right?'
+                            : ' If it requires an access token, pass `token`.'})`));
+                }
             };
             ws.onclose = (ev: CloseEvent) => {
                 const wasOpen = settled;
                 this._ws = null;
                 this._flushWaiters();
                 if (!settled) {
-                    fail(new Error(`signaling: ${this._url} closed before welcome`));
+                    fail(new Error(`signaling: ${redactToken(this._url)} closed before welcome`));
                     return;
                 }
                 if (wasOpen && !this._closed) this._onClose(ev.reason || `closed (${ev.code})`);

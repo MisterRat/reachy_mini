@@ -451,6 +451,18 @@ class GstMediaServer:
         if self._turn is not None:
             self._turn.start()
 
+        # Fork: with an access token, GStreamer's (unauthenticated) signalling
+        # server moves to loopback and a token-checking relay takes port 8443.
+        from reachy_mini.utils.access_token import daemon_token
+
+        self._access_token = daemon_token()
+        self._signaling_guard = None
+        if self._access_token:
+            from reachy_mini.media.signaling_guard import SignalingGuard
+
+            self._signaling_guard = SignalingGuard(self._access_token)
+            self._signaling_guard.start()
+
         self._build_pipeline()
         self._pipeline_needs_rebuild = False
 
@@ -478,6 +490,10 @@ class GstMediaServer:
         bury that real error under an unraisable `AttributeError`.
         """
         self._logger.debug("Cleaning up GstMediaServer")
+        guard = getattr(self, "_signaling_guard", None)
+        if guard is not None:
+            guard.stop()
+            self._signaling_guard = None
         turn = getattr(self, "_turn", None)
         if turn is not None:
             turn.stop()
@@ -516,6 +532,14 @@ class GstMediaServer:
         meta_structure.set_value("name", "reachymini")
         webrtcsink.set_property("meta", meta_structure)
         webrtcsink.set_property("run-signalling-server", True)
+        if getattr(self, "_access_token", None):
+            from reachy_mini.media.signaling_guard import INTERNAL_PORT
+
+            webrtcsink.set_property("signalling-server-host", "127.0.0.1")
+            webrtcsink.set_property("signalling-server-port", INTERNAL_PORT)
+            webrtcsink.get_property("signaller").set_property(
+                "uri", f"ws://127.0.0.1:{INTERNAL_PORT}"
+            )
         from reachy_mini.utils.offline import offline_mode
 
         if offline_mode():
