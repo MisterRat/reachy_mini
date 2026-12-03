@@ -131,6 +131,11 @@ export interface ReachyMiniOptions {
      */
     iceServers?: RTCIceServer[];
     /**
+     * Local mode: the robot's access token, when it requires one (sent as
+     * `?token=` on the signalling WebSocket). Not needed for the hosted relay.
+     */
+    token?: string;
+    /**
      * @deprecated The SDK no longer acquires the user's microphone. A silent
      * placeholder audio sender is always set up so apps can `replaceTrack`
      * their own audio (TTS, files, or — for teleop — the user's mic) onto

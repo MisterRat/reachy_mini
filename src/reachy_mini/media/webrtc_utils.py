@@ -12,6 +12,7 @@ from urllib.parse import quote
 import requests
 from websockets.sync.client import connect
 
+from reachy_mini.utils.access_token import with_token
 from reachy_mini.utils.network import validate_secure_http_url
 
 logger = logging.getLogger(__name__)
@@ -249,7 +250,7 @@ def get_producer_list(host: str, port: int) -> Dict[str, Dict[str, str]]:
         Dict[str, Dict[str, str]]: A dictionary mapping producer IDs to their metadata dictionaries.
 
     """
-    with connect(f"ws://{host}:{port}") as websocket:
+    with connect(with_token(f"ws://{host}:{port}")) as websocket:
         _ = websocket.recv()  # welcome message is ignored
         message = json.dumps({"type": "list"})
         websocket.send(message)

@@ -11,7 +11,7 @@ import {
 
 import { createLogger } from './logger.js';
 import { degToRad, rpyToMatrix } from './math.js';
-import { LocalSignaling, isLocalSignalingUrl } from './local-signaling.js';
+import { LocalSignaling, isLocalSignalingUrl, withAccessToken } from './local-signaling.js';
 import { MessageReassembler } from './message-chunks.js';
 import { BroadcastTimeoutError, PendingReplies, SLOT_ROUNDTRIP_TIMEOUT_MS } from './pending-replies.js';
 import type { MotionCommand, ReplySlotKey, ReplySlotValues } from './pending-replies.js';
@@ -178,7 +178,7 @@ const WAKE_TRAJECTORY_BUDGET_MS = 5000;
 export class ReachyMini extends EventTarget implements ReachyMiniInstance {
 
     // ─── Config ──────────────────────────────────────────────────────────
-    private readonly _signalingUrl: string;
+    private _signalingUrl: string;
     /** `ws://`/`wss://` signaling URL: talk to the robot's own signalling server, no cloud. */
     private readonly _local: boolean;
     private readonly _iceServers: RTCIceServer[];
@@ -292,6 +292,9 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
         super();
         this._signalingUrl = options.signalingUrl || 'https://pollen-robotics-reachy-mini-central.hf.space';
         this._local = isLocalSignalingUrl(this._signalingUrl);
+        if (this._local && options.token) {
+            this._signalingUrl = withAccessToken(this._signalingUrl, options.token);
+        }
         // Local mode stays on the LAN: host candidates only, no public STUN.
         this._iceServers = options.iceServers
             ?? (this._local ? [] : [{ urls: 'stun:stun.l.google.com:19302' }]);

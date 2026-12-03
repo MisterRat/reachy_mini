@@ -59,6 +59,7 @@ from reachy_mini.media.camera_constants import (
     ReachyMiniLiteCamSpecs,
 )
 from reachy_mini.media.gstreamer_utils import get_sample
+from reachy_mini.utils.access_token import auth_headers, with_token
 
 gi.require_version("Gst", "1.0")
 gi.require_version("GstApp", "1.0")
@@ -187,7 +188,9 @@ class GstWebRTCClient(CameraBase, AudioBase):
         source.connect("pad-added", self._webrtcsrc_pad_added_cb)
         signaller = source.get_property("signaller")
         signaller.set_property("producer-peer-id", peer_id)
-        signaller.set_property("uri", f"ws://{signaling_host}:{signaling_port}")
+        signaller.set_property(
+            "uri", with_token(f"ws://{signaling_host}:{signaling_port}")
+        )
         return source
 
     def _on_deep_element_added(
@@ -528,6 +531,7 @@ class GstWebRTCClient(CameraBase, AudioBase):
             try:
                 _requests.post(
                     f"{self.daemon_url}/api/media/stop_sound",
+                    headers=auth_headers(),
                     timeout=5,
                 )
             except Exception as e:
@@ -556,6 +560,7 @@ class GstWebRTCClient(CameraBase, AudioBase):
             try:
                 _requests.post(
                     f"{self.daemon_url}/api/media/clear_incoming_audio",
+                    headers=auth_headers(),
                     timeout=5,
                 )
             except Exception as e:
@@ -586,6 +591,7 @@ class GstWebRTCClient(CameraBase, AudioBase):
         try:
             resp = _requests.post(
                 f"{self.daemon_url}/api/media/play_sound",
+                headers=auth_headers(),
                 json={"file": remote_file},
                 timeout=10,
             )
@@ -617,6 +623,7 @@ class GstWebRTCClient(CameraBase, AudioBase):
         with open(sound_file, "rb") as f:
             resp = _requests.post(
                 f"{self.daemon_url}/api/media/sounds/upload",
+                headers=auth_headers(),
                 files={"file": (os.path.basename(sound_file), f)},
                 timeout=30,
             )
@@ -637,6 +644,7 @@ class GstWebRTCClient(CameraBase, AudioBase):
         try:
             resp = _requests.get(
                 f"{self.daemon_url}/api/media/sounds",
+                headers=auth_headers(),
                 timeout=5,
             )
             resp.raise_for_status()
@@ -662,6 +670,7 @@ class GstWebRTCClient(CameraBase, AudioBase):
         try:
             resp = _requests.delete(
                 f"{self.daemon_url}/api/media/sounds/{filename}",
+                headers=auth_headers(),
                 timeout=5,
             )
             return resp.ok
