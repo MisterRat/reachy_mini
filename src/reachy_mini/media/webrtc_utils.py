@@ -105,7 +105,7 @@ class TurnCredentials:
 
     def __init__(
         self,
-        url: str = TURN_CREDENTIALS_URL,
+        url: str | None = None,
         ttl: int = TURN_TTL_SECONDS,
     ) -> None:
         """Build a refresher. Nothing is fetched until :meth:`start`.
@@ -116,6 +116,12 @@ class TurnCredentials:
                 refresh period is half this.
 
         """
+        if url is None:
+            # Fork: the relay the user chose (Hugging Face or their own) also
+            # provides the TURN credentials.
+            from reachy_mini.utils.relay_config import relay_settings
+
+            url = relay_settings().turn_url or TURN_CREDENTIALS_URL
         self._url = validate_secure_http_url(url, "REACHY_TURN_URL")
         self._ttl = ttl
         # Written only by the refresher thread, read by the GStreamer
@@ -159,9 +165,10 @@ class TurnCredentials:
         period = self._ttl * _TURN_REFRESH_RATIO
         try:
             # Lazy: the SDK imports this module and must not pull in aiohttp.
-            from reachy_mini.apps.sources.hf_auth import get_hf_token
+            # Fork: the chosen relay's token (Hugging Face login or relay key).
+            from reachy_mini.utils.relay_config import relay_token
 
-            token = get_hf_token()
+            token = relay_token()
             if not token:
                 # Steady state on a robot nobody has logged in; say so once.
                 if not self._warned_no_token:

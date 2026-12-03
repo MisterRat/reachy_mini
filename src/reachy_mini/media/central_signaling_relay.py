@@ -739,7 +739,10 @@ class CentralSignalingRelay:
 
     def _refresh_token(self, force_refresh: bool = False) -> Optional[str]:
         """Re-read the daemon-owned credentials, refreshing them when asked."""
-        token = hf_auth.get_hf_token(force_refresh)
+        # Fork: the Hugging Face login, or your own relay's token.
+        from reachy_mini.utils.relay_config import relay_token
+
+        token = relay_token(force_refresh)
         if token != self.hf_token:
             if token:
                 logger.info("[Central Relay] HF token detected (user logged in)")
@@ -2264,6 +2267,12 @@ async def notify_token_change(new_token: Optional[str] = None) -> None:
     """
     if _relay_instance is None:
         logger.debug("[Central Relay] No relay instance, ignoring token change")
+        return
+
+    from reachy_mini.utils.relay_config import HUGGINGFACE, relay_settings
+
+    if relay_settings().provider != HUGGINGFACE:
+        # Hugging Face login/logout: irrelevant to your own relay.
         return
 
     if new_token is None:

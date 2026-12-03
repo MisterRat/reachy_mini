@@ -17,8 +17,8 @@ internet connections**:
 | Upstream behaviour | In offline mode |
 |---|---|
 | Anonymous usage telemetry (PostHog), on by default | Never sent, and reported as *off* |
-| Hugging Face central signaling relay (when an HF token is saved) | Not started — local WebRTC on port 8443 still works |
-| TURN credentials fetched from a hosted service | Not fetched |
+| Hugging Face central signaling relay (when an HF token is saved) | Not started unless you turn remote access on (below) — local WebRTC on port 8443 still works |
+| TURN credentials fetched from a hosted service | Only from the relay you chose, with remote access on |
 | WebRTC uses Google's public STUN server | No STUN server (LAN host candidates only) |
 | Recorded-move datasets downloaded/refreshed from Hugging Face every 24 h | Not downloaded; the local cache is used (`HF_HUB_OFFLINE=1`) |
 | App store listing and app-update checks against Hugging Face | Return nothing |
@@ -49,6 +49,33 @@ The daemon swap tool in
 [Reachy_Mini_Local_Studio](https://github.com/MisterRat/Reachy_Mini_Local_Studio/tree/main/tools/daemon-swap)
 creates a random token when it installs this daemon, shows it with a Copy button,
 and can replace it later.
+
+### Remote access: your choice of relay (off by default)
+
+To reach the robot from outside its network, the daemon can connect *out* to a
+relay. `~/.config/reachy_mini/relay.json` (written by Reachy Mini Local Studio,
+or by hand) picks it:
+
+| `provider` | Relay | Sign-in |
+|---|---|---|
+| `off` (default) | none: local network only | — |
+| `huggingface` | Pollen's relay on Hugging Face + its TURN service (upstream behaviour) | the robot's Hugging Face login |
+| `custom` | your own relay speaking the same protocol, e.g. the Cloudflare Worker shipped with [Reachy Mini Local Studio](https://github.com/MisterRat/Reachy_Mini_Local_Studio/blob/main/docs/remote-access-cloudflare.md) | `token`: the relay key (`<key>.<device>`) |
+
+```json
+{"provider": "custom", "url": "https://reachy-mini-relay.you.workers.dev",
+ "token": "<relay key>.robot-1", "command_link": true}
+```
+
+Turning a relay on enables only that relay and its TURN/STUN servers: telemetry,
+update checks and the Hugging Face app store stay off in offline mode. With
+`custom`, TURN credentials come from `<url>/turn/credentials`, and the
+**command link** (`<url>/robot/link`, an outgoing WebSocket) lets the relay pass
+REST requests to the robot, which still checks its access token on each one.
+Environment overrides: `REACHY_MINI_RELAY`, `REACHY_CENTRAL_URL`,
+`REACHY_RELAY_TOKEN`, `REACHY_TURN_URL`, `REACHY_MINI_RELAY_STUN`,
+`REACHY_MINI_COMMAND_LINK`. Code: `utils/relay_config.py`,
+`media/command_link.py`.
 
 ### Local mode for the JavaScript SDK
 
