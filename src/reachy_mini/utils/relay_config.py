@@ -38,7 +38,7 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +70,7 @@ class RelaySettings:
 
     @property
     def enabled(self) -> bool:
+        """Whether a relay is switched on."""
         return self.provider != OFF
 
 
@@ -78,7 +79,7 @@ def relay_file() -> Path:
     return Path(os.environ.get(RELAY_FILE_ENV) or DEFAULT_RELAY_FILE).expanduser()
 
 
-def _read_file() -> dict:
+def _read_file() -> dict[str, Any]:
     try:
         data = json.loads(relay_file().read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -90,7 +91,7 @@ def _read_file() -> dict:
 
 
 def relay_settings() -> RelaySettings:
-    """Current remote access settings (re-read on every call: cheap, and picks up edits)."""
+    """Return the remote access settings (re-read on every call: cheap, and picks up edits)."""
     from reachy_mini.utils.offline import offline_mode
 
     data = _read_file()
@@ -126,7 +127,7 @@ def relay_settings() -> RelaySettings:
 
 
 def relay_token(force_refresh: bool = False) -> Optional[str]:
-    """The bearer token for the relay and its TURN service (None: not signed in)."""
+    """Return the bearer token for the relay and its TURN service (None: not signed in)."""
     settings = relay_settings()
     if settings.provider == HUGGINGFACE:
         from reachy_mini.apps.sources import hf_auth

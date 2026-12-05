@@ -49,11 +49,12 @@ HOP_BY_HOP = frozenset({
 
 
 def local_api_url() -> str:
-    """The daemon's REST API as seen from the robot itself."""
+    """Return the daemon's REST API address as seen from the robot itself."""
     return os.environ.get("REACHY_MINI_API_URL", "http://127.0.0.1:8000").rstrip("/")
 
 
 def link_url(relay_url: str, robot_name: str) -> str:
+    """Return the relay's WebSocket address for this robot's command link."""
     from urllib.parse import quote
 
     base = relay_url.rstrip("/")
@@ -69,6 +70,7 @@ class CommandLink:
 
     def __init__(self, relay_url: str, token: str, robot_name: Callable[[], str] | str,
                  local_api: Optional[str] = None) -> None:
+        """Set up the link; call start() to connect."""
         self.relay_url = relay_url
         self.token = token
         self._name = robot_name if callable(robot_name) else (lambda: robot_name)
@@ -82,6 +84,7 @@ class CommandLink:
     # ------------------------------------------------------------------ lifecycle
 
     def start(self) -> None:
+        """Start the link thread (reconnects on its own)."""
         if self._thread and self._thread.is_alive():
             return
         self._stop.clear()
@@ -89,6 +92,7 @@ class CommandLink:
         self._thread.start()
 
     def stop(self) -> None:
+        """Close the link and stop the thread."""
         self._stop.set()
         loop, ws = self._loop, self._ws
         if loop and ws is not None:
@@ -148,8 +152,8 @@ class CommandLink:
     # ------------------------------------------------------------------ serving
 
     async def _serve(self, ws: Any, http: aiohttp.ClientSession) -> None:
-        partial: dict[int, tuple[dict, list[bytes]]] = {}
-        tasks: set[asyncio.Task] = set()
+        partial: dict[int, tuple[dict[str, Any], list[bytes]]] = {}
+        tasks: set[asyncio.Task[None]] = set()
 
         async def pinger() -> None:
             while True:
@@ -187,7 +191,7 @@ class CommandLink:
             for t in tasks:
                 t.cancel()
 
-    async def _answer(self, ws: Any, http: aiohttp.ClientSession, rid: int, head: dict, body: bytes) -> None:
+    async def _answer(self, ws: Any, http: aiohttp.ClientSession, rid: int, head: dict[str, Any], body: bytes) -> None:
         status, headers, out = await self.handle(head, body, http)
         parts = [out[i:i + CHUNK] for i in range(0, len(out), CHUNK)] or [b""]
         for i, part in enumerate(parts):
@@ -198,7 +202,7 @@ class CommandLink:
                 frame.update(status=status, headers=headers)
             await ws.send(json.dumps(frame))
 
-    async def handle(self, head: dict, body: bytes,
+    async def handle(self, head: dict[str, Any], body: bytes,
                      http: aiohttp.ClientSession) -> tuple[int, dict[str, str], bytes]:
         """Replay one relayed request against the local API (access token checked first)."""
         headers = {str(k).lower(): str(v) for k, v in (head.get("headers") or {}).items()}
@@ -235,6 +239,7 @@ _link: Optional[CommandLink] = None
 
 
 def start_command_link(relay_url: str, token: str, robot_name: Callable[[], str] | str) -> CommandLink:
+    """Start (or restart) the robot's command link."""
     global _link
     if _link is not None:
         _link.stop()
@@ -244,6 +249,7 @@ def start_command_link(relay_url: str, token: str, robot_name: Callable[[], str]
 
 
 def stop_command_link() -> None:
+    """Stop the robot's command link, if any."""
     global _link
     if _link is not None:
         _link.stop()
