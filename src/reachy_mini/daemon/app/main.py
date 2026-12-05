@@ -36,6 +36,7 @@ from reachy_mini.daemon.app.routers import (
     camera,
     daemon,
     hf_auth,
+    idle,
     kinematics,
     logs,
     media,
@@ -148,6 +149,7 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
         # throwaway loop. This one owns the app and lives as long as the
         # process.
         app.state.daemon.set_rpc_loop(asyncio.get_running_loop())
+        app.state.daemon.idle.start()
         dataset_updater_task: asyncio.Task[None] | None = None
 
         mdns = MdnsServiceRegistration(
@@ -323,6 +325,8 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
             except Exception as e:
                 logger.exception(f"Error closing app manager: {e}")
 
+            app.state.daemon.idle.stop()
+
             try:
                 logger.info("Shutting down daemon...")
                 await app.state.daemon.stop(
@@ -381,6 +385,7 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
     router.include_router(camera.router)
     router.include_router(daemon.router)
     router.include_router(hf_auth.router)
+    router.include_router(idle.router)
     router.include_router(kinematics.router)
     router.include_router(media.router)
     router.include_router(motors.router)

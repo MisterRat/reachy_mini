@@ -1372,6 +1372,66 @@
         }
       }
     },
+    "/api/idle": {
+      "get": {
+        "summary": "Get Idle",
+        "description": "Return the idle settings and what the robot is doing.",
+        "operationId": "get_idle_api_idle_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Idle Api Idle Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Set Idle",
+        "description": "Change idle settings (saved on the robot).",
+        "operationId": "set_idle_api_idle_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdleUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Set Idle Api Idle Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/kinematics/info": {
       "get": {
         "summary": "Get Kinematics Info",
@@ -2956,7 +3016,8 @@
           "name",
           "source_kind"
         ],
-        "title": "AppInfo"
+        "title": "AppInfo",
+        "description": "Metadata about an app."
       },
       "AppState": {
         "type": "string",
@@ -3781,6 +3842,99 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "IdleUpdate": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "breathing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breathing"
+          },
+          "look_around": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Look Around"
+          },
+          "antennas": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Antennas"
+          },
+          "pace": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "calm",
+                  "normal",
+                  "lively"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pace"
+          },
+          "start_after_s": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3600.0,
+                "minimum": 5.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start After S"
+          },
+          "time_limit_min": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1440.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Limit Min"
+          }
+        },
+        "type": "object",
+        "title": "IdleUpdate",
+        "description": "Fields to change; anything left out keeps its current value."
       },
       "ImuData": {
         "properties": {
