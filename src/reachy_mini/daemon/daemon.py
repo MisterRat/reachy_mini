@@ -14,7 +14,6 @@ from importlib.metadata import PackageNotFoundError, version
 from threading import Event, Thread
 from typing import TYPE_CHECKING, Any, Optional
 
-from reachy_mini.apps.sources import hf_auth
 from reachy_mini.daemon.robot_app_lock import RobotAppLock
 from reachy_mini.daemon.ws_server import WSServer
 from reachy_mini.io.jsonrpc import JsonRpcError, make_error, parse_request
@@ -117,6 +116,14 @@ class Daemon:
         # the two managed app entry points.
         # See reachy_mini/daemon/robot_app_lock.py.
         self.robot_app_lock = RobotAppLock()
+        # Idle behaviours (off until switched on); started by the app's lifespan.
+        from reachy_mini.daemon.idle import IdleEngine
+        from reachy_mini.daemon.robot_app_lock import RobotAppLockState
+
+        self.idle = IdleEngine(
+            lambda: self.backend,
+            lambda: self.robot_app_lock.status().state == RobotAppLockState.FREE,
+        )
 
         self._media_server: Optional["GstMediaServer"] = (
             None  # GstMediaServer when media is enabled
