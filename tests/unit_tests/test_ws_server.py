@@ -23,7 +23,12 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 from reachy_mini.daemon.daemon import Daemon
 from reachy_mini.daemon.ws_server import WSServer
-from reachy_mini.io.protocol import DaemonState, DaemonStatus
+from reachy_mini.io.protocol import (
+    DaemonState,
+    DaemonStatus,
+    SubscribeImuCmd,
+    UnsubscribeImuCmd,
+)
 
 STATUS = DaemonStatus(
     robot_name="test",
@@ -69,7 +74,7 @@ async def test_broadcast_schedules_nothing_after_last_client_disconnects() -> No
     connection, and each _broadcast call paid a call_soon_threadsafe (loop
     lock + self-pipe write) just to iterate an empty client set.
     """
-    server = WSServer(backend=MagicMock())
+    server = WSServer(commands=MagicMock())
 
     ws = FakeWebSocket()
     ws.disconnect()  # receive_text raises immediately: connect then disconnect
@@ -91,7 +96,7 @@ async def test_broadcast_schedules_nothing_after_last_client_disconnects() -> No
 @pytest.mark.asyncio
 async def test_broadcast_delivers_to_connected_client() -> None:
     """A connected client still receives broadcast messages."""
-    server = WSServer(backend=MagicMock())
+    server = WSServer(commands=MagicMock())
 
     ws = FakeWebSocket()
     client_task = asyncio.create_task(server.handle_client(cast(WebSocket, ws)))
@@ -110,10 +115,88 @@ async def test_broadcast_delivers_to_connected_client() -> None:
     await client_task
 
 
+class ScriptedWebSocket(FakeWebSocket):
+    """FakeWebSocket that also delivers messages the test pushes to ``inbox``."""
+
+    def __init__(self) -> None:
+        """Create the fake with an empty inbox."""
+        super().__init__()
+        self.inbox: asyncio.Queue[str | None] = asyncio.Queue()
+
+    async def receive_text(self) -> str:
+        """Return the next inbox message; None means disconnect."""
+        msg = await self.inbox.get()
+        if msg is None:
+            raise WebSocketDisconnect(1000)
+        return msg
+
+    def disconnect(self) -> None:
+        """Make receive_text raise WebSocketDisconnect."""
+        self.inbox.put_nowait(None)
+
+
+@pytest.mark.asyncio
+async def test_imu_data_skips_unsubscribed_clients() -> None:
+    """imu_data is on by default (old SDKs) and off after unsubscribe_imu."""
+    server = WSServer(commands=MagicMock())
+    old, new = ScriptedWebSocket(), ScriptedWebSocket()
+    tasks = [
+        asyncio.create_task(server.handle_client(cast(WebSocket, ws)))
+        for ws in (old, new)
+    ]
+    new.inbox.put_nowait(UnsubscribeImuCmd().model_dump_json())
+
+    async with asyncio.timeout(2):
+        while len(server._clients) < 2 or not server._imu_muted:
+            await asyncio.sleep(0.01)
+        server._broadcast_imu("imu1")
+        server._broadcast("joints")
+        while len(old.sent) < 2 or not new.sent:
+            await asyncio.sleep(0.01)
+        assert old.sent == ["imu1", "joints"]
+        assert new.sent == ["joints"]
+
+        new.inbox.put_nowait(SubscribeImuCmd().model_dump_json())
+        while server._imu_muted:
+            await asyncio.sleep(0.01)
+        server._broadcast_imu("imu2")
+        while "imu2" not in new.sent:
+            await asyncio.sleep(0.01)
+
+    old.disconnect()
+    new.disconnect()
+    await asyncio.gather(*tasks)
+    assert not server._clients and not server._imu_muted
+
+
+@pytest.mark.asyncio
+async def test_imu_broadcast_schedules_nothing_when_every_client_is_muted() -> None:
+    """No client wants imu_data: _broadcast_imu must not wake the event loop."""
+    server = WSServer(commands=MagicMock())
+    ws = ScriptedWebSocket()
+    task = asyncio.create_task(server.handle_client(cast(WebSocket, ws)))
+    ws.inbox.put_nowait(UnsubscribeImuCmd().model_dump_json())
+    async with asyncio.timeout(2):
+        while not server._imu_muted:
+            await asyncio.sleep(0.01)
+
+    assert server._loop is not None
+    with patch.object(
+        server._loop, "call_soon_threadsafe", wraps=server._loop.call_soon_threadsafe
+    ) as spy:
+        server._broadcast_imu("imu")
+        assert spy.call_count == 0
+        server._broadcast("joints")  # the other streams still go out
+        assert spy.call_count == 1
+
+    ws.disconnect()
+    await task
+
+
 @pytest.mark.asyncio
 async def test_broadcast_before_any_client_is_noop() -> None:
     """Before the first connection there is no loop, so _broadcast returns."""
-    server = WSServer(backend=MagicMock())
+    server = WSServer(commands=MagicMock())
     server._broadcast('{"type": "status"}')  # must not raise
 
 
@@ -124,7 +207,7 @@ async def test_new_client_receives_status_without_waiting_for_tick() -> None:
     It used to sleep 1 s between publishes, so ReachyMini() waited up to 1 s
     for its first status during media setup.
     """
-    server = WSServer(backend=MagicMock())
+    server = WSServer(commands=MagicMock())
     daemon = Daemon(no_media=True)
     daemon.ws_server = server
     reads: list[float] = []

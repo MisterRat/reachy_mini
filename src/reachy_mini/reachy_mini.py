@@ -316,6 +316,9 @@ class ReachyMini:
 
         Note:
             - Data is cached from the last update at 50Hz
+            - The first access subscribes to the 50 Hz IMU stream (can block up to
+              0.5 s) and it stays on until disconnect. For an occasional reading,
+              GET /api/state/imu on the daemon instead.
             - Quaternion is in [w, x, y, z] format
 
         Example:
@@ -924,9 +927,9 @@ class ReachyMini:
 
         traj = minimum_jerk(np.array(current), np.array(target), duration)
 
-        t0 = time.time()
-        while time.time() - t0 < duration:
-            t = time.time() - t0
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < duration:
+            t = time.monotonic() - t0
             angles = traj(t)
 
             head_joint = angles[:7]  # First 7 angles for the head
@@ -1158,13 +1161,14 @@ class ReachyMini:
         if move.sound_path is not None and sound:
             self.media_manager.play_sound(str(move.sound_path))
 
-        t0 = time.time()
-        while time.time() - t0 < move.duration:
+        # Monotonic: the robot's wall clock jumps when it syncs after boot.
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < move.duration:
             if self._move_cancelled:
                 self.logger.info("Move cancelled, stopping playback")
                 break
 
-            t = min(time.time() - t0, move.duration - 1e-2)
+            t = min(time.monotonic() - t0, move.duration - 1e-2)
 
             head, antennas, body_yaw = move.evaluate(t)
             if head is not None:
@@ -1174,7 +1178,7 @@ class ReachyMini:
             if antennas is not None:
                 self.set_target_antenna_joint_positions(list(antennas))
 
-            elapsed = time.time() - t0 - t
+            elapsed = time.monotonic() - t0 - t
             if elapsed < sleep_period:
                 await asyncio.sleep(sleep_period - elapsed)
             else:

@@ -22,6 +22,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 
+from reachy_mini import __version__
 from reachy_mini.apps.manager import AppManager
 from reachy_mini.apps.sources.hf_auth import adopt_legacy_login
 from reachy_mini.daemon import startup_app_config
@@ -52,6 +53,7 @@ from reachy_mini.daemon.app.startup_app import (
     arm_startup_app_at_boot,
     ensure_startup_app_installed,
     make_startup_app_launcher,
+    update_conversation_app_after_daemon_update,
 )
 from reachy_mini.daemon.daemon import Daemon
 from reachy_mini.daemon.telemetry import telemetry as daemon_telemetry
@@ -59,7 +61,10 @@ from reachy_mini.media.audio_utils import (
     check_reachymini_asoundrc,
     write_asoundrc_to_home,
 )
-from reachy_mini.motion.recorded_move import preload_default_datasets
+from reachy_mini.motion.recorded_move import (
+    preload_default_datasets,
+    refresh_cached_default_datasets,
+)
 from reachy_mini.nfc import NfcReader
 from reachy_mini.utils.daemon import SimulationMode
 from reachy_mini.utils.discovery import MdnsServiceRegistration
@@ -172,6 +177,16 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
         async def dataset_updater(interval_hours: float) -> None:
             """Background task that periodically checks for dataset updates."""
             interval_seconds = interval_hours * 3600
+            # Once at startup too: every restart resets the wait below, so a
+            # robot restarted daily never got past it and kept its old copies.
+            # --preload-datasets already fetches the latest at startup.
+            if not args.preload_datasets:
+                try:
+                    await asyncio.get_event_loop().run_in_executor(
+                        None, refresh_cached_default_datasets
+                    )
+                except Exception as e:
+                    logger.warning(f"Startup dataset refresh failed: {e}")
             while True:
                 try:
                     await asyncio.sleep(interval_seconds)
@@ -209,6 +224,12 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
             # long download/install doesn't leave it awake and idle. The wireless
             # unit boots asleep (--no-wake-up-on-start), so the app is started by
             # a one-shot hook on the first wake-up rather than here.
+            if args.wireless_version:
+                # Before the startup app: it may be the app being updated.
+                await update_conversation_app_after_daemon_update(
+                    app.state.app_manager, __version__
+                )
+
             on_wake_up_callback = None
             startup_app = startup_app_config.get_startup_app()
             startup_app_ready = False
@@ -267,7 +288,7 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
             # command then applies without a restart: daemon status + central
             # relay (via apply_robot_name) and the LAN mDNS record (re-register).
             daemon_instance = app.state.daemon
-            if daemon_instance.backend is not None:
+            if daemon_instance.commands is not None:
 
                 def _apply_robot_name_live(
                     name: str,
@@ -277,7 +298,7 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
                     _daemon.apply_robot_name(name)
                     _mdns.update_name(name)
 
-                daemon_instance.backend.set_robot_name_callback(_apply_robot_name_live)
+                daemon_instance.commands.set_robot_name_callback(_apply_robot_name_live)
 
             # Start the NFC reader unless it was switched off.
             if (
