@@ -1,0 +1,2 @@
+WARNING  reachy_mini.utils.relay_config:relay_config.py:88 Ignoring unreadable relay settings /tmp/pytest-of-runner/pytest-0/test_unknown_or_broken_setting0/relay.json: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+WARNING  reachy_mini.utils.relay_config:relay_config.py:105 Unknown relay provider 'somewhere': remote access stays off
