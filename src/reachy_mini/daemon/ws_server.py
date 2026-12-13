@@ -21,15 +21,17 @@ from typing import Any
 import numpy as np
 from fastapi import WebSocket, WebSocketDisconnect
 
-from reachy_mini.daemon.backend.abstract import Backend
+from reachy_mini.daemon.commands import CommandServer
 from reachy_mini.daemon.telemetry import telemetry
 from reachy_mini.io.abstract import AbstractServer
 from reachy_mini.io.protocol import (
     AnyCommand,
     GotoTaskRequest,
     PlayMoveTaskRequest,
+    SubscribeImuCmd,
     TaskProgress,
     TaskRequest,
+    UnsubscribeImuCmd,
     message_adapter,
 )
 from reachy_mini.io.publisher import Publisher
@@ -40,14 +42,17 @@ logger = logging.getLogger(__name__)
 class WSServer(AbstractServer):
     """WebSocket server for Reachy Mini."""
 
-    def __init__(self, backend: Backend) -> None:
+    def __init__(self, commands: CommandServer) -> None:
         """Initialize the WebSocket server."""
-        self.backend = backend
+        self.commands = commands
+        self.backend = commands.backend
         self._cmd_event = threading.Event()
         self._client_connected_event = threading.Event()
 
         # Connected client queues (populated when clients connect via handle_client)
         self._clients: set[asyncio.Queue[str]] = set()
+        # Clients that sent unsubscribe_imu (default is subscribed, for old SDKs)
+        self._imu_muted: set[asyncio.Queue[str]] = set()
 
         # Captured lazily in handle_client() from uvicorn's event loop
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -63,14 +68,14 @@ class WSServer(AbstractServer):
         publisher = Publisher(self._broadcast)
         self.backend.set_joint_positions_publisher(publisher)
         self.backend.set_pose_publisher(publisher)
-        self.backend.set_imu_publisher(publisher)
+        self.backend.set_imu_publisher(Publisher(self._broadcast_imu))
         self.backend.set_recording_publisher(publisher)
 
-        # The backend uses this to broadcast unsolicited messages
+        # The command layer uses this to broadcast unsolicited messages
         # (e.g. play_uploaded_move start / end events) to every WS
         # client. WebRTC peers are reached through the parallel
-        # send_data_message path the backend already owns.
-        self.backend.set_ws_broadcast_callback(self._broadcast)
+        # send_data_message path the command layer already owns.
+        self.commands.set_ws_broadcast_callback(self._broadcast)
 
     def stop(self) -> None:
         """Stop the WebSocket server."""
@@ -81,18 +86,22 @@ class WSServer(AbstractServer):
         """Return the event that is set when a new client is registered."""
         return self._client_connected_event
 
-    # ------------------------------------------------------------------
-    # Broadcasting
-    # ------------------------------------------------------------------
+    def _broadcast_imu(self, msg: str) -> None:
+        """Broadcast to the clients that did not unsubscribe from imu_data."""
+        self._broadcast(msg, skip=self._imu_muted)
 
-    def _broadcast(self, msg: str) -> None:
+    def _broadcast(self, msg: str, skip: set[asyncio.Queue[str]] | None = None) -> None:
         """Thread-safe broadcast to all connected client queues."""
         # No clients: skip the per-tick call_soon_threadsafe wakeup.
         if self._loop is None or not self._clients:
             return
+        if skip and not self._clients - skip:
+            return
 
         def _put(msg: str = msg) -> None:
             for q in list(self._clients):
+                if skip and q in skip:
+                    continue
                 try:
                     q.put_nowait(msg)
                 except asyncio.QueueFull:
@@ -110,10 +119,6 @@ class WSServer(AbstractServer):
         Called from the daemon's 1 Hz status thread.
         """
         self._broadcast(json_str)
-
-    # ------------------------------------------------------------------
-    # WebSocket client handler (called from the FastAPI router)
-    # ------------------------------------------------------------------
 
     async def handle_client(self, websocket: WebSocket) -> None:
         """Handle a single SDK WebSocket client connection."""
@@ -135,7 +140,7 @@ class WSServer(AbstractServer):
 
         send_task = asyncio.create_task(self._send_loop(websocket, queue))
         try:
-            await self._recv_loop(websocket)
+            await self._recv_loop(websocket, queue)
         except WebSocketDisconnect:
             pass
         except Exception as e:
@@ -143,6 +148,7 @@ class WSServer(AbstractServer):
         finally:
             send_task.cancel()
             self._clients.discard(queue)
+            self._imu_muted.discard(queue)
             telemetry.session_end(session_key)
 
     async def _send_loop(self, websocket: WebSocket, queue: asyncio.Queue[str]) -> None:
@@ -151,7 +157,7 @@ class WSServer(AbstractServer):
             msg = await queue.get()
             await websocket.send_text(msg)
 
-    async def _recv_loop(self, websocket: WebSocket) -> None:
+    async def _recv_loop(self, websocket: WebSocket, queue: asyncio.Queue[str]) -> None:
         """Receive and dispatch client messages."""
         while True:
             raw = await websocket.receive_text()
@@ -164,19 +170,20 @@ class WSServer(AbstractServer):
 
             if isinstance(msg, TaskRequest):
                 await self._handle_task_request(msg)
+            elif isinstance(msg, SubscribeImuCmd):
+                self._imu_muted.discard(queue)
+            elif isinstance(msg, UnsubscribeImuCmd):
+                self._imu_muted.add(queue)
             else:
                 self._handle_command(msg)
 
-    # ------------------------------------------------------------------
-    # Command handling (delegates to Backend.process_command)
-    # ------------------------------------------------------------------
-
     def _handle_command(self, cmd: AnyCommand) -> None:
-        """Dispatch a validated command through Backend.process_command."""
+        """Dispatch a validated command through CommandServer.process_command."""
+
         def send(resp: dict[str, Any]) -> None:
             pass  # SDK commands are fire-and-forget
 
-        self.backend.process_command(cmd, send_response=send)
+        self.commands.process_command(cmd, send_response=send)
         self._cmd_event.set()
 
     async def _handle_task_request(self, task_req: TaskRequest) -> None:
