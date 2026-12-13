@@ -50,6 +50,8 @@ from reachy_mini.media.camera_constants import (
     MujocoCameraSpecs,
     ReachyMiniLiteCamSpecs,
 )
+from reachy_mini.media.camera_timestamps import CameraFrameTimestamps
+from reachy_mini.media.camera_utils import default_crop
 from reachy_mini.media.device_detection import get_audio_device, get_video_device
 from reachy_mini.media.gstreamer_utils import (
     SoundPlaybin,
@@ -115,6 +117,10 @@ PIPELINE_RESTART_WINDOW_S = 60.0
 # camera fails synchronously with libcamerasrc, but only once the state change
 # completes with mfvideosrc (Windows), which takes well under a second.
 PIPELINE_START_TIMEOUT_S = 5
+
+# imx708 mode libcamera picks on its own for 720p: the 3072x1728 center of
+# the sensor, 2x2 binned. Pinned with the specs' default crop.
+IMX708_720P_MODE = "sensor/config,width=1536,height=864,depth=10"
 
 
 @dataclass
@@ -374,6 +380,10 @@ class GstMediaServer:
         # lock, a subscribe interleaved with a disarm could observe a stale
         # source id, skip the re-arm, and leave the stream permanently dead.
         self._pose_lock = Lock()
+        # ``unixfdsrc`` preserves the camera buffer offset but resets its PTS.
+        # Use the shared offset to hand the producer-side frame time to local
+        # consumers such as daemon face tracking.
+        self._camera_frame_timestamps = CameraFrameTimestamps()
         # Optional callback fired on the GStreamer thread when a peer
         # leaves; used by the backend to free per-peer resources such
         # as the journalctl subprocess for a `subscribe_logs` stream.
@@ -469,6 +479,7 @@ class GstMediaServer:
 
     def _build_pipeline(self) -> None:
         """Build (or rebuild) the GStreamer pipeline from scratch."""
+        self._camera_frame_timestamps.clear()
         self._pipeline_sender = Gst.Pipeline.new("reachymini_webrtc_sender")
         self._bus_sender = self._pipeline_sender.get_bus()
         self._bus_sender.add_watch(
@@ -922,9 +933,10 @@ class GstMediaServer:
 
         probe_id = pad.add_probe(Gst.PadProbeType.BUFFER, _buffer_probe, None)
 
-        if self._head_wobbler is not None:
-            self._head_wobbler.reset()
-            self._head_wobbler.start()
+        wobbler = self._head_wobbler
+        if wobbler is not None:
+            wobbler.reset()
+            wobbler.start()
 
         self._incoming_audio[peer_id] = {
             "playback_pipeline": self._pipeline_playback,
@@ -987,8 +999,9 @@ class GstMediaServer:
             return
         appsrc.send_event(Gst.Event.new_flush_start())
         appsrc.send_event(Gst.Event.new_flush_stop(reset_time=False))
-        if self._head_wobbler is not None:
-            self._head_wobbler.reset()
+        wobbler = self._head_wobbler
+        if wobbler is not None:
+            wobbler.reset()
         self._logger.info("Flushed incoming audio playback")
 
     @property
@@ -1164,8 +1177,27 @@ class GstMediaServer:
         return elements
 
     def _build_libcamera_source(self) -> list[Gst.Element]:
-        """Build source chain for RPi CSI camera (libcamerasrc)."""
+        """Build source chain for RPi CSI camera (libcamerasrc).
+
+        Where libcamerasrc exposes sensor-config and scaler-crop (recent OS
+        images), pins the sensor mode and crop the specs' K assumes, so an
+        OS update changing libcamera's own choice cannot silently break it.
+        """
         camerasrc = Gst.ElementFactory.make("libcamerasrc")
+        if (
+            camerasrc is not None
+            and camerasrc.find_property("sensor-config") is not None
+            and camerasrc.find_property("scaler-crop") is not None
+        ):
+            camerasrc.set_property(
+                "sensor-config", Gst.Structure.new_from_string(IMX708_720P_MODE)
+            )
+            crop = default_crop(self.camera_specs)
+            Gst.util_set_object_arg(camerasrc, "scaler-crop", "<%d,%d,%d,%d>" % crop)
+        elif camerasrc is not None:
+            self._logger.info(
+                "libcamerasrc has no sensor-config/scaler-crop: sensor mode left to libcamera"
+            )
         caps = Gst.Caps.from_string(
             f"video/x-raw,width={self.resolution[0]},height={self.resolution[1]},"
             f"framerate={self.framerate}/1,format=YUY2,"
@@ -1334,6 +1366,14 @@ class GstMediaServer:
                 os.remove(CAMERA_SOCKET_PATH)
             ipc_sink.set_property("socket-path", CAMERA_SOCKET_PATH)
 
+        sink_pad = ipc_sink.get_static_pad("sink")
+        if sink_pad is not None:
+            sink_pad.add_probe(
+                Gst.PadProbeType.BUFFER,
+                self._record_camera_frame_timestamp,
+                pipeline,
+            )
+
         # On RPi, libcamerasrc produces dmabuf FD-backed buffers natively,
         # so unixfdsink works directly.  On other platforms we need the
         # identity + videoconvert workaround described above.
@@ -1376,6 +1416,51 @@ class GstMediaServer:
         """
         enc = Gst.ElementFactory.make("v4l2h264enc")
         return enc is not None and enc.find_property("bitrate") is not None
+
+    def _record_camera_frame_timestamp(
+        self,
+        _pad: Gst.Pad,
+        info: Gst.PadProbeInfo,
+        pipeline: Gst.Pipeline,
+    ) -> int:
+        """Remember producer time for the exact frame handed to local IPC."""
+        buffer = info.get_buffer()
+        if buffer is None:
+            return int(Gst.PadProbeReturn.OK)
+
+        offset = int(buffer.offset)
+        if offset == int(Gst.BUFFER_OFFSET_NONE):
+            return int(Gst.PadProbeReturn.OK)
+
+        handoff_monotonic = time.monotonic()
+        frame_running_s: float | None = None
+        running_s: float | None = None
+        try:
+            pts = int(buffer.pts)
+            running = int(pipeline.get_current_running_time())
+            segment_event = _pad.get_sticky_event(Gst.EventType.SEGMENT, 0)
+            if segment_event is not None and pts != int(Gst.CLOCK_TIME_NONE):
+                segment = segment_event.parse_segment()
+                frame_running = int(segment.to_running_time(Gst.Format.TIME, pts))
+                if frame_running != int(Gst.CLOCK_TIME_NONE):
+                    frame_running_s = frame_running / float(Gst.SECOND)
+            if running != int(Gst.CLOCK_TIME_NONE):
+                running_s = running / float(Gst.SECOND)
+        except Exception:
+            # Timing metadata must never interrupt the camera path. The
+            # pre-IPC handoff instant remains a safe, slightly later fallback.
+            pass
+        self._camera_frame_timestamps.record(
+            offset,
+            handoff_monotonic,
+            frame_running_time_s=frame_running_s,
+            pipeline_running_time_s=running_s,
+        )
+        return int(Gst.PadProbeReturn.OK)
+
+    def pop_camera_frame_timestamp(self, frame_offset: int) -> float | None:
+        """Return and remove the producer-side timestamp for an IPC frame."""
+        return self._camera_frame_timestamps.pop(frame_offset)
 
     def _build_rpi_encoder_branch(
         self,
@@ -1775,9 +1860,10 @@ class GstMediaServer:
         playbin.set_property("uri", uri)
         playbin.set_property("audio-sink", self._build_audiosink_tee_bin())
 
-        if self._head_wobbler is not None:
-            self._head_wobbler.reset()
-            self._head_wobbler.start()
+        wobbler = self._head_wobbler
+        if wobbler is not None:
+            wobbler.reset()
+            wobbler.start()
 
         self._sound.play(playbin)
         return True
@@ -1790,8 +1876,9 @@ class GstMediaServer:
         self._sound.stop()
 
     def _on_sound_end(self) -> None:
-        if self._head_wobbler is not None:
-            self._head_wobbler.stop()
+        wobbler = self._head_wobbler
+        if wobbler is not None:
+            wobbler.stop()
 
     def _build_audiosink_element(self) -> Optional[Gst.Element]:
         """Build a platform-aware audio sink GStreamer element.
@@ -1860,12 +1947,14 @@ class GstMediaServer:
         PTS on the pipeline clock — audio is playing NOW.
         """
         sample = appsink.pull_sample()
-        if sample is None or self._head_wobbler is None:
+        # Read once: disable_wobbling() may clear the field meanwhile.
+        wobbler = self._head_wobbler
+        if sample is None or wobbler is None:
             return Gst.FlowReturn.OK
         buf = sample.get_buffer()
         data = buf.extract_dup(0, buf.get_size())
         pcm = np.frombuffer(data, dtype=np.float32)
-        self._head_wobbler.feed(pcm, time.monotonic_ns())
+        wobbler.feed(pcm, time.monotonic_ns())
         return Gst.FlowReturn.OK
 
     def _build_audiosink_tee_bin(self) -> Gst.Bin:
@@ -1936,16 +2025,19 @@ class GstMediaServer:
                 yaw_rad)`` for each movement hop.
 
         """
-        if self._head_wobbler is not None:
-            self._head_wobbler.stop()
-        self._head_wobbler = HeadWobbler(callback, sample_rate=self.WOBBLER_SAMPLE_RATE)
+        old, self._head_wobbler = (
+            self._head_wobbler,
+            HeadWobbler(callback, sample_rate=self.WOBBLER_SAMPLE_RATE),
+        )
+        if old is not None:
+            old.close()
         self._logger.info("Head wobbler enabled (daemon-side)")
 
     def disable_wobbling(self) -> None:
         """Disable head wobbling."""
-        if self._head_wobbler is not None:
-            self._head_wobbler.stop()
-            self._head_wobbler = None
+        old, self._head_wobbler = self._head_wobbler, None
+        if old is not None:
+            old.close()
             self._logger.info("Head wobbler disabled (daemon-side)")
 
     def set_message_handler(

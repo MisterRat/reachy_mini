@@ -48,7 +48,7 @@ The returned frame is a numpy array with shape `(height, width, 3)` and data typ
 
 ### Head Tracking 👀
 
-The daemon can track the closest face and turn the head to follow it (aiming at the nose). Detection runs inside the daemon.
+The daemon can track the closest face and turn the head to follow it (aiming at the lower third of the face). Detection runs inside the daemon.
 
 ```python
 from reachy_mini import ReachyMini
@@ -74,6 +74,14 @@ with ReachyMini() as mini:
     quat_w, quat_x, quat_y, quat_z = imu_data["quaternion"] # (w, x, y, z)
     temperature = imu_data["temperature"] # (°C)
 
+```
+
+The first `mini.imu` read subscribes your app to the 50 Hz IMU stream (it waits up to 0.5 s for a first sample), and the stream stays on until the app disconnects. Use `mini.imu` when you read the IMU continuously. For an occasional reading, ask the daemon instead, which keeps the stream off:
+
+```python
+import requests
+
+imu_data = requests.get("http://localhost:8000/api/state/imu").json()  # None on a Lite
 ```
 
 
