@@ -1,0 +1,1 @@
+WARNING  reachy_mini.io.ws_client:ws_client.py:237 Lost connection with ws://127.0.0.1:39141/ws/sdk, reconnecting.

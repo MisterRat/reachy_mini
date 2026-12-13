@@ -1,0 +1,3 @@
+INFO     reachy_mini.daemon.daemon:daemon.py:73 Daemon version: 1.16.0
+INFO     reachy_mini.daemon.daemon:daemon.py:144 Media disabled (--no-media). No camera, audio, or media server.
+INFO     reachy_mini.daemon.daemon:daemon.py:249 Daemon not running, relay starts with it

@@ -1,0 +1,24 @@
+INFO     reachy_mini.daemon.daemon:daemon.py:73 Daemon version: 1.16.0
+INFO     reachy_mini.daemon.daemon:daemon.py:144 Media disabled (--no-media). No camera, audio, or media server.
+WARNING  reachy_mini.daemon.app.main:main.py:470 No access token set: any device on the network can control the robot
+INFO     reachy_mini.daemon.daemon:daemon.py:493 Daemon start parameters: sim=True, mockup_sim=False, serialport=auto, scene=empty, wake_up_on_start=False, check_collision=False, kinematics_engine=AnalyticalKinematics, headless=True, hardware_config_filepath=None
+INFO     reachy_mini.daemon.daemon:daemon.py:519 Starting Reachy Mini daemon...
+INFO     reachy_mini.daemon.backend.abstract:abstract.py:127 Using AnalyticalKinematics kinematics engine
+INFO     reachy_mini.media.gstreamer_udp_camera:gstreamer_udp_camera.py:167 UDP sender started
+INFO     reachy_mini.daemon.daemon:daemon.py:298 JSON-RPC app relay wired to the DataChannel
+INFO     reachy_mini.daemon.daemon:daemon.py:629 Daemon started successfully.
+INFO     reachy_mini.daemon.daemon:daemon.py:673 Stopping Reachy Mini daemon...
+INFO     reachy_mini.daemon.daemon:daemon.py:734 Daemon stopped successfully.
+WARNING  reachy_mini.daemon.daemon:daemon.py:659 Daemon is already stopped.
+INFO     reachy_mini.daemon.daemon:daemon.py:73 Daemon version: 1.16.0
+INFO     reachy_mini.daemon.daemon:daemon.py:144 Media disabled (--no-media). No camera, audio, or media server.
+WARNING  reachy_mini.daemon.app.main:main.py:470 No access token set: any device on the network can control the robot
+INFO     reachy_mini.daemon.daemon:daemon.py:493 Daemon start parameters: sim=True, mockup_sim=False, serialport=auto, scene=empty, wake_up_on_start=False, check_collision=False, kinematics_engine=AnalyticalKinematics, headless=True, hardware_config_filepath=None
+INFO     reachy_mini.daemon.daemon:daemon.py:519 Starting Reachy Mini daemon...
+INFO     reachy_mini.daemon.backend.abstract:abstract.py:127 Using AnalyticalKinematics kinematics engine
+INFO     reachy_mini.media.gstreamer_udp_camera:gstreamer_udp_camera.py:167 UDP sender started
+INFO     reachy_mini.daemon.daemon:daemon.py:298 JSON-RPC app relay wired to the DataChannel
+INFO     reachy_mini.daemon.daemon:daemon.py:629 Daemon started successfully.
+INFO     reachy_mini.daemon.daemon:daemon.py:673 Stopping Reachy Mini daemon...
+INFO     reachy_mini.daemon.daemon:daemon.py:734 Daemon stopped successfully.
+WARNING  reachy_mini.daemon.daemon:daemon.py:659 Daemon is already stopped.
