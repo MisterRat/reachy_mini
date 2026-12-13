@@ -1,5 +1,7 @@
 # Reachy Mini 🤖
 
+> **Local-first fork.** This fork runs Reachy Mini entirely on your own network: offline daemon by default (no telemetry, no cloud relay), and a JavaScript SDK that connects straight to the robot with no account. See [FORK.md](FORK.md).
+
 [![Ask on HuggingChat](https://img.shields.io/badge/Read_the-Documentation-yellow?logo=huggingface&logoColor=yellow)](https://huggingface.co/docs/reachy_mini/)
 [![Discord](https://img.shields.io/badge/Discord-Join_the_Community-7289DA?logo=discord&logoColor=white)](https://discord.gg/Y7FgMqHsub)
 

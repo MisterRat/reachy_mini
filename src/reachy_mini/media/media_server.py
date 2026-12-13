@@ -434,6 +434,12 @@ class GstMediaServer:
 
             configured = get_turn_enabled()
             enable_turn = True if configured is None else configured
+        from reachy_mini.utils.relay_config import relay_settings
+
+        if not relay_settings().enabled:
+            # TURN credentials come from the relay's service: only with remote
+            # access turned on (Hugging Face or your own relay).
+            enable_turn = False
         # Refreshed off-thread so `_consumer_added` can read credentials
         # without doing I/O on the thread that builds the SDP offer.
         # None when relay candidates are disabled.
@@ -445,6 +451,18 @@ class GstMediaServer:
                 self._logger.warning("TURN disabled: %s", error)
         if self._turn is not None:
             self._turn.start()
+
+        # Fork: with an access token, GStreamer's (unauthenticated) signalling
+        # server moves to loopback and a token-checking relay takes port 8443.
+        from reachy_mini.utils.access_token import daemon_token
+
+        self._access_token = daemon_token()
+        self._signaling_guard = None
+        if self._access_token:
+            from reachy_mini.media.signaling_guard import SignalingGuard
+
+            self._signaling_guard = SignalingGuard(self._access_token)
+            self._signaling_guard.start()
 
         self._build_pipeline()
         self._pipeline_needs_rebuild = False
@@ -473,6 +491,10 @@ class GstMediaServer:
         bury that real error under an unraisable `AttributeError`.
         """
         self._logger.debug("Cleaning up GstMediaServer")
+        guard = getattr(self, "_signaling_guard", None)
+        if guard is not None:
+            guard.stop()
+            self._signaling_guard = None
         turn = getattr(self, "_turn", None)
         if turn is not None:
             turn.stop()
@@ -511,6 +533,25 @@ class GstMediaServer:
         meta_structure.set_value("name", "reachymini")
         webrtcsink.set_property("meta", meta_structure)
         webrtcsink.set_property("run-signalling-server", True)
+        if getattr(self, "_access_token", None):
+            from reachy_mini.media.signaling_guard import INTERNAL_PORT
+
+            webrtcsink.set_property("signalling-server-host", "127.0.0.1")
+            webrtcsink.set_property("signalling-server-port", INTERNAL_PORT)
+            webrtcsink.get_property("signaller").set_property(
+                "uri", f"ws://127.0.0.1:{INTERNAL_PORT}"
+            )
+        from reachy_mini.utils.relay_config import relay_settings
+
+        relay = relay_settings()
+        if not relay.enabled:
+            # webrtcsink defaults to Google's public STUN server; on a LAN the
+            # host candidates are all a session needs.
+            webrtcsink.set_property("stun-server", None)
+        elif relay.stun:
+            # Remote access on: the chosen relay's STUN server (Cloudflare's for
+            # your own relay, Google's for Hugging Face as upstream).
+            webrtcsink.set_property("stun-server", relay.stun)
 
         webrtcsink.connect("consumer-added", self._consumer_added)
         webrtcsink.connect("consumer-removed", self._consumer_removed)
