@@ -3904,6 +3904,17 @@
             ],
             "title": "Antennas"
           },
+          "moves": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moves"
+          },
           "pace": {
             "anyOf": [
               {
