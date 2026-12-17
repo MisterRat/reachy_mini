@@ -205,10 +205,13 @@ class MujocoBackend(Backend):
         if not self.headless:
             viewer.sync()
 
-            rendering_thread = Thread(
-                target=self.rendering_loop, args=(CAMERA_REACHY, 5005), daemon=True
-            )
-            rendering_thread.start()
+        # The camera is rendered offscreen, so it streams in headless mode too
+        # (e.g. a sim in Docker/CI): without frames the WebRTC producer never
+        # registers and clients see no robot.
+        rendering_thread = Thread(
+            target=self.rendering_loop, args=(CAMERA_REACHY, 5005), daemon=True
+        )
+        rendering_thread.start()
 
         # Update the internal states of the IK and FK to the current configuration
         # This is important to avoid jumps when starting the robot (beore wake-up)
@@ -281,7 +284,7 @@ class MujocoBackend(Backend):
 
         if not self.headless:
             viewer.close()
-            rendering_thread.join()
+        rendering_thread.join()
 
     def get_mj_present_head_pose(self) -> Annotated[npt.NDArray[np.float64], (4, 4)]:
         """Get the current head pose from the Mujoco simulation.
