@@ -18,6 +18,7 @@ class IdleUpdate(BaseModel):
     breathing: Optional[bool] = None
     look_around: Optional[bool] = None
     antennas: Optional[bool] = None
+    moves: Optional[bool] = None
     pace: Optional[Literal["calm", "normal", "lively"]] = None
     start_after_s: Optional[int] = Field(None, ge=5, le=3600)
     time_limit_min: Optional[int] = Field(None, ge=0, le=1440)

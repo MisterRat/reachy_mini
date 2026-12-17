@@ -20,6 +20,11 @@ pose they asked for, and waits for the next quiet spell. With a time limit,
 idling stops after that many minutes and only starts again after someone uses
 the robot. Switching idle off mid-movement glides back to the resting pose.
 
+With *moves* on, the robot also plays a dance or another move that isn't a
+feeling now and then (from Pollen's dances library, and the dances, waiting and
+knocking moves of the emotions library; see ``idle_move_choices``). Feelings
+stay for apps and the AI to use.
+
 Battery-aware options are for later: Pollen's hardware does not report the
 battery level today.
 """
@@ -31,6 +36,7 @@ import logging
 import math
 import os
 import random
+import re
 import threading
 import time
 from dataclasses import asdict, dataclass, fields
@@ -53,6 +59,13 @@ PACES = ("calm", "normal", "lively")
 # Seconds between glances / antenna twitches, per pace: (min, max).
 _GLANCE_GAP = {"calm": (18.0, 35.0), "normal": (8.0, 18.0), "lively": (4.0, 9.0)}
 _TWITCH_GAP = {"calm": (20.0, 40.0), "normal": (10.0, 22.0), "lively": (5.0, 11.0)}
+# Seconds between idle moves (dances and the like), per pace.
+_MOVE_GAP = {"calm": (240.0, 480.0), "normal": (120.0, 240.0), "lively": (45.0, 90.0)}
+
+DANCES_DATASET = "pollen-robotics/reachy-mini-dances-library"
+EMOTIONS_DATASET = "pollen-robotics/reachy-mini-emotions-library"
+# Moves of the emotions library that aren't feelings and suit idling.
+_IDLE_FROM_EMOTIONS = ("dance", "waiting", "toc-toc-toc")
 
 TICK_S = 0.04  # 25 Hz while active
 _SLEEPY_TICK_S = 0.25  # while off or waiting on the robot
@@ -67,6 +80,7 @@ class IdleSettings:
     breathing: bool = True
     look_around: bool = True
     antennas: bool = True
+    moves: bool = False  # a dance or another non-feeling move now and then
     pace: str = "normal"
     start_after_s: int = 30
     time_limit_min: int = 0  # 0: no limit
@@ -78,6 +92,7 @@ class IdleSettings:
             breathing=bool(self.breathing),
             look_around=bool(self.look_around),
             antennas=bool(self.antennas),
+            moves=bool(self.moves),
             pace=self.pace if self.pace in PACES else "normal",
             start_after_s=int(min(max(int(self.start_after_s), 5), 3600)),
             time_limit_min=int(min(max(int(self.time_limit_min), 0), 1440)),
@@ -86,7 +101,7 @@ class IdleSettings:
     @property
     def any_behaviour(self) -> bool:
         """Whether at least one behaviour is chosen."""
-        return self.breathing or self.look_around or self.antennas
+        return self.breathing or self.look_around or self.antennas or self.moves
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "IdleSettings":
@@ -97,6 +112,20 @@ class IdleSettings:
             return cls(**known).cleaned()
         except (TypeError, ValueError):
             return cls()
+
+
+def move_group(name: str) -> str:
+    """Return a move's name without its take number: "dance2" -> "dance"."""
+    return re.sub(r"[_-]?\d+$", "", name.lower())
+
+
+def idle_move_choices(dataset: str, names: list[str]) -> list[str]:
+    """Return the moves of a library that suit idling: every dance, and the non-feeling moves."""
+    if dataset == DANCES_DATASET:
+        return sorted(names)
+    if dataset == EMOTIONS_DATASET:
+        return sorted(n for n in names if move_group(n) in _IDLE_FROM_EMOTIONS)
+    return []
 
 
 def idle_file() -> Path:
@@ -171,9 +200,15 @@ class IdleEngine:
         slot_free: Callable[[], bool],
         rng: Optional[random.Random] = None,
         clock: Callable[[], float] = time.monotonic,
+        play_move: Optional[Callable[[random.Random], Optional[str]]] = None,
     ) -> None:
-        """Set up the engine; call start() to run it."""
+        """Set up the engine; call start() to run it.
+
+        *play_move* plays one idle move chosen with the given random source and
+        returns when it ends (its name, or None when none could be played).
+        """
         self._get_backend = get_backend
+        self._play_move = play_move
         self._slot_free = slot_free
         self._rng = rng or random.Random()
         self._clock = clock
@@ -234,13 +269,17 @@ class IdleEngine:
         self._seen_head: Optional[Array] = None
         self._seen_ant: Optional[Array] = None
         self._last_activity = self._clock()
-        self._started = 0.0
+        self._started = (
+            0.0  # easing and breathing start here (again after an idle move)
+        )
+        self._idle_began = 0.0  # the time limit counts from here
         self._limit_hit = False
         self._stopping_at: Optional[float] = None
         self._glance: Optional[_Gesture] = None
         self._twitch: Optional[_Gesture] = None
         self._next_glance = 0.0
         self._next_twitch = 0.0
+        self._next_move = 0.0
 
     def _set_state(self, state: str, reason: str) -> None:
         with self._lock:
@@ -343,8 +382,19 @@ class IdleEngine:
 
         if self._moving:
             if (
+                settings.moves
+                and self._play_move is not None
+                and now >= self._next_move
+                and self._stopping_at is None
+                and not (
+                    settings.time_limit_min
+                    and now - self._idle_began >= settings.time_limit_min * 60
+                )
+            ):
+                return self._idle_move(backend, settings)
+            if (
                 settings.time_limit_min
-                and now - self._started >= settings.time_limit_min * 60
+                and now - self._idle_began >= settings.time_limit_min * 60
             ):
                 self._limit_hit = True
                 return self._glide_home(
@@ -372,13 +422,38 @@ class IdleEngine:
         self._moving = True
         self._stopping_at = None
         self._base_head, self._base_ant = head.copy(), ant.copy()
-        self._started = now
+        self._started = self._idle_began = now
         self._glance = self._twitch = None
         self._next_glance = now + self._rng.uniform(2.0, 5.0)
         self._next_twitch = now + self._rng.uniform(3.0, 6.0)
+        self._next_move = now + self._rng.uniform(*_MOVE_GAP[settings.pace]) / 2
         logger.info("Idle behaviours: starting")
         self._step(backend, now, settings)
         self._set_state("moving", "Idling")
+        return TICK_S
+
+    def _idle_move(self, backend: Any, settings: IdleSettings) -> float:
+        """Play one idle move (blocks until it ends), then go on idling from where it left the robot."""
+        assert self._play_move is not None
+        self._set_state("moving", "Playing an idle move")
+        try:
+            name = self._play_move(self._rng)
+        except Exception as e:  # noqa: BLE001 - a broken library must not stop idling
+            logger.warning("Idle behaviours: idle move failed: %s", e)
+            name = None
+        now = self._clock()
+        self._next_move = now + self._rng.uniform(*_MOVE_GAP[settings.pace])
+        if name:
+            logger.info("Idle behaviours: played %s", name)
+        head, ant = self._targets(backend)
+        if head is None or ant is None:
+            self._moving = False
+            return _SLEEPY_TICK_S
+        # Our own move: carry on idling around the pose it ended in.
+        self._base_head, self._base_ant = head.copy(), ant.copy()
+        self._sent_head, self._sent_ant = head, ant
+        self._glance = self._twitch = None
+        self._started = now
         return TICK_S
 
     def _glide_home(self, backend: Any, now: float, reason: str) -> float:

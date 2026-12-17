@@ -124,7 +124,9 @@ class Daemon:
         self.idle = IdleEngine(
             lambda: self.backend,
             lambda: self.robot_app_lock.status().state == RobotAppLockState.FREE,
+            play_move=self._play_idle_move,
         )
+        self._idle_libraries: dict[str, Any] = {}  # dataset -> RecordedMoves or None
 
         self._media_server: Optional["GstMediaServer"] = (
             None  # GstMediaServer when media is enabled
@@ -309,8 +311,7 @@ class Daemon:
         relay_cfg = relay_settings()
         if not relay_cfg.enabled:
             self.logger.info(
-                "Remote access off: no relay "
-                "(local WebRTC on port 8443 is unaffected)"
+                "Remote access off: no relay (local WebRTC on port 8443 is unaffected)"
             )
             return
 
@@ -452,6 +453,42 @@ class Daemon:
             notify_robot_name_change(new_name)
         except Exception as e:
             self.logger.warning(f"Failed to update relay robot name: {e}")
+
+    def _play_idle_move(self, rng: Any) -> Optional[str]:
+        """Play one idle move (a dance or another non-feeling move); blocks until it ends.
+
+        Runs on the idle thread. Uses the libraries already on the robot (offline mode
+        never downloads them).
+        """
+        from reachy_mini.daemon.idle import (
+            DANCES_DATASET,
+            EMOTIONS_DATASET,
+            idle_move_choices,
+        )
+        from reachy_mini.motion.recorded_move import RecordedMoves
+
+        backend = self.backend
+        if backend is None or backend.is_move_running:
+            return None
+        choices: list[tuple[Any, str]] = []
+        for dataset in (DANCES_DATASET, EMOTIONS_DATASET):
+            if dataset not in self._idle_libraries:
+                try:
+                    self._idle_libraries[dataset] = RecordedMoves(dataset)
+                except Exception as e:  # noqa: BLE001 - not on this robot: skip it
+                    self.logger.info("Idle moves: %s not available (%s)", dataset, e)
+                    self._idle_libraries[dataset] = None
+            library = self._idle_libraries[dataset]
+            if library is not None:
+                choices += [
+                    (library, n)
+                    for n in idle_move_choices(dataset, library.list_moves())
+                ]
+        if not choices:
+            return None
+        library, name = rng.choice(choices)
+        asyncio.run(backend.play_move(library.get(name), initial_goto_duration=1.0))
+        return str(name)
 
     async def start(
         self,

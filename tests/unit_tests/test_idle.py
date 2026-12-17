@@ -158,3 +158,47 @@ def test_settings_are_clamped():
         and s.start_after_s == 5
         and s.time_limit_min == 1440
     )
+
+
+def test_idle_move_choices_are_dances_and_non_feelings():
+    emotions = ["dance1", "dance3", "relief1", "relief2", "waiting", "toc-toc-toc", "sad1", "yes1"]
+    assert idle_mod.idle_move_choices(idle_mod.EMOTIONS_DATASET, emotions) == [
+        "dance1", "dance3", "toc-toc-toc", "waiting"]
+    dances = ["simple_nod", "chicken_peck"]
+    assert idle_mod.idle_move_choices(idle_mod.DANCES_DATASET, dances) == ["chicken_peck", "simple_nod"]
+    assert idle_mod.idle_move_choices("someone/else", ["a"]) == []
+
+
+def test_moves_are_off_by_default_and_count_as_a_behaviour():
+    assert IdleSettings().moves is False
+    only_moves = IdleSettings(enabled=True, breathing=False, look_around=False, antennas=False, moves=True)
+    assert only_moves.any_behaviour
+
+
+def test_idle_moves_play_now_and_then_and_idling_carries_on(tmp_path, monkeypatch):
+    monkeypatch.setenv(idle_mod.IDLE_FILE_ENV, str(tmp_path / "idle.json"))
+    backend, clock = FakeBackend(), Clock()
+    played = []
+
+    def play(rng):
+        played.append(clock.t)
+        clock.t += 20  # the move takes 20 s and leaves the head elsewhere
+        backend.target_head_pose = np.eye(4) @ np.diag([1, 1, 1, 1.0])
+        backend.target_head_pose[0, 3] = 0.01
+        return "chicken_peck"
+
+    engine = IdleEngine(lambda: backend, lambda: True, rng=random.Random(2), clock=clock, play_move=play)
+    engine.update(IdleSettings(enabled=True, start_after_s=5, moves=True, pace="lively"))
+    run(engine, clock, 400)
+    assert len(played) >= 2
+    # Still idling (not handed over as if someone else had moved it), around the move's end pose.
+    assert engine.status()["state"] == "moving"
+    assert abs(backend.target_head_pose[0, 3] - 0.01) < 0.01
+
+
+def test_no_idle_moves_unless_switched_on(setup):
+    engine, backend, clock, _, _ = setup
+    engine._play_move = lambda rng: (_ for _ in ()).throw(AssertionError("played"))
+    engine.update(IdleSettings(enabled=True, start_after_s=5))
+    run(engine, clock, 600)
+    assert engine.status()["state"] == "moving"
