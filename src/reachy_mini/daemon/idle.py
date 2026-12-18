@@ -81,9 +81,9 @@ class IdleSettings:
     look_around: bool = True
     antennas: bool = True
     moves: bool = False  # a dance or another non-feeling move now and then
-    pace: str = "normal"
-    start_after_s: int = 30
-    time_limit_min: int = 0  # 0: no limit
+    pace: str = "calm"
+    start_after_s: int = 120
+    time_limit_min: int = 30  # 0: no limit
 
     def cleaned(self) -> "IdleSettings":
         """Return a copy with every value in range."""
