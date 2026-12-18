@@ -18,7 +18,8 @@ Client->Server command types:
     play_uploaded_move, cancel_move, stop_move,
     play_uploaded_audio, cancel_audio, clear_incoming_audio,
     apply_audio_config, read_audio_parameter,
-    set_speech_offsets, set_wobbling, set_head_tracking, get_tracked_face
+    set_speech_offsets, set_wobbling, set_head_tracking, get_tracked_face,
+    set_video (handled by the media server for the viewer that sends it)
 
 Server->Client message types:
     welcome (pushed once when the data channel opens),
@@ -495,6 +496,17 @@ class SetWobblingCmd(BaseModel):
     """Enable or disable daemon-side audio-reactive head wobbling."""
 
     type: Literal["set_wobbling"] = "set_wobbling"
+    enabled: bool
+
+
+class SetVideoCmd(BaseModel):
+    """Send this viewer camera video or not (frames are dropped before its encoder).
+
+    Handled by the media server on the data channel it arrives on; it never
+    reaches the daemon's command handler.
+    """
+
+    type: Literal["set_video"] = "set_video"
     enabled: bool
 
 
@@ -994,6 +1006,7 @@ AnyCommand = Annotated[
     | AppendRecordCmd
     | SetSpeechOffsetsCmd
     | SetWobblingCmd
+    | SetVideoCmd
     | SetHeadTrackingCmd
     | GetTrackedFaceCmd
     | SetVolumeCmd

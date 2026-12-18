@@ -1776,6 +1776,66 @@
         }
       }
     },
+    "/api/media/tracking/rate": {
+      "get": {
+        "summary": "Get Tracking Rate",
+        "description": "Return how closely the head follows faces, and the choices (checks per second).",
+        "operationId": "get_tracking_rate_api_media_tracking_rate_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Tracking Rate Api Media Tracking Rate Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Set Tracking Rate",
+        "description": "Change and save how closely the head follows faces (smooth 10/s, balanced 5/s, light 2/s).",
+        "operationId": "set_tracking_rate_api_media_tracking_rate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackingRateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Set Tracking Rate Api Media Tracking Rate Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/media/tracking/disable": {
       "post": {
         "summary": "Disable Tracking",
@@ -4966,6 +5026,25 @@
         ],
         "title": "TokenResponse",
         "description": "Response model for token operations."
+      },
+      "TrackingRateRequest": {
+        "properties": {
+          "rate": {
+            "type": "string",
+            "enum": [
+              "smooth",
+              "balanced",
+              "light"
+            ],
+            "title": "Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rate"
+        ],
+        "title": "TrackingRateRequest",
+        "description": "How closely the head follows faces: more checks a second cost the robot more CPU."
       },
       "ValidationError": {
         "properties": {

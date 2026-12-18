@@ -40,6 +40,7 @@ then (a platform whose IPC does not carry them) the detector keeps using the
 orientation at arrival and logs a warning.
 """
 
+import json
 import logging
 import os
 import platform
@@ -47,6 +48,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
 
 import gi
@@ -74,6 +76,36 @@ _TRACKING_WIDTH = 320
 # (https://github.com/pollen-robotics/reachy_mini/issues/1263); at that point
 # this constant should read the configured rate instead of being hardcoded.
 _DETECTION_FPS = 10
+# How closely the head follows: checks per second. Each check costs the
+# CM4 about 70 ms of one core, so "smooth" takes most of a core and
+# "light" a fifth of that. Chosen in Studio, kept in tracking.json.
+TRACKING_RATES = {"smooth": 10.0, "balanced": 5.0, "light": 2.0}
+DEFAULT_TRACKING_RATE = "balanced"
+TRACKING_FILE_ENV = "REACHY_MINI_TRACKING_FILE"
+DEFAULT_TRACKING_FILE = "~/.config/reachy_mini/tracking.json"
+
+
+def _tracking_file() -> Path:
+    return Path(os.environ.get(TRACKING_FILE_ENV) or DEFAULT_TRACKING_FILE).expanduser()
+
+
+def load_tracking_rate() -> str:
+    """Return the saved following pace (one of TRACKING_RATES), or the default."""
+    try:
+        rate = json.loads(_tracking_file().read_text(encoding="utf-8")).get("rate")
+    except (OSError, ValueError, AttributeError):
+        return DEFAULT_TRACKING_RATE
+    return rate if rate in TRACKING_RATES else DEFAULT_TRACKING_RATE
+
+
+def save_tracking_rate(rate: str) -> None:
+    """Save the following pace."""
+    if rate not in TRACKING_RATES:
+        raise ValueError(f"unknown tracking rate {rate!r}")
+    path = _tracking_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"rate": rate}) + "\n", encoding="utf-8")
+
 
 # How much head-orientation history the tracker keeps to look up the
 # orientation at a frame's capture time. Frames arrive ~0.1-0.2 s after
@@ -524,7 +556,8 @@ class _DetectionWorker:
                 return
 
         camera_matrix: NDArray[np.float64] | None = None
-        rate_gate = _RateGate(_DETECTION_FPS)
+        gate_fps = self._tracker.fps
+        rate_gate = _RateGate(gate_fps)
         playing = False
         feed_lost = False
         try:
@@ -561,6 +594,9 @@ class _DetectionWorker:
                 sample = appsink.try_pull_sample(200 * Gst.MSECOND)
                 if sample is None:
                     continue
+                if self._tracker.fps != gate_fps:  # the pace was changed
+                    gate_fps = self._tracker.fps
+                    rate_gate = _RateGate(gate_fps)
                 # Cap the detection rate before the frame copy and inference.
                 # The conversion upstream still runs per frame, but on the RPi
                 # that is offloaded to the ISP; the CPU cost lives below here.
@@ -653,6 +689,18 @@ class FaceTracker:
         self._pose_history = _PoseHistory()
         self._active = threading.Event()
         self._stop = threading.Event()
+        self.rate = load_tracking_rate()
+
+    @property
+    def fps(self) -> float:
+        """Detections per second for the current pace."""
+        return TRACKING_RATES.get(self.rate, _DETECTION_FPS)
+
+    def set_rate(self, rate: str) -> None:
+        """Change how closely the head follows (takes effect on the next frame)."""
+        if rate not in TRACKING_RATES:
+            raise ValueError(f"unknown tracking rate {rate!r}")
+        self.rate = rate
 
     def start(self, camera_specs: CameraSpecs) -> None:
         """Start the detector thread if it is not already running."""

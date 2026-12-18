@@ -1653,6 +1653,16 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
         return this._sendCommand({ type: 'clear_incoming_audio' });
     }
 
+    /**
+     * Ask the robot to send this session video or not. A viewer that doesn't
+     * show the camera turns it off so the robot doesn't encode a stream nobody
+     * watches (saves its CPU); turning it on again resumes the picture.
+     * Robots without this (older software) ignore it.
+     */
+    setVideo(enabled: boolean): boolean {
+        return this._sendCommand({ type: 'set_video', enabled: !!enabled });
+    }
+
     startHeadTracking(weight = 1.0): boolean {
         if (!Number.isFinite(weight)) {
             throw new TypeError(`startHeadTracking: weight must be a finite number; got ${weight}`);

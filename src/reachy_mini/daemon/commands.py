@@ -72,6 +72,7 @@ from reachy_mini.io.protocol import (
     SetTargetCmd,
     SetTelemetryCmd,
     SetTorqueCmd,
+    SetVideoCmd,
     SetVolumeCmd,
     SetWobblingCmd,
     StartRecordingCmd,
@@ -257,6 +258,17 @@ class CommandServer:
                     )
                 )
             send_response({"status": "ok", "command": "set_speech_offsets"})
+
+        elif isinstance(cmd, SetVideoCmd):
+            # The media server answers this on the viewer's data channel; here
+            # there is no viewer to send video to (or not).
+            send_response(
+                {
+                    "status": "error",
+                    "command": "set_video",
+                    "error": "set_video only works on a camera connection's data channel",
+                }
+            )
 
         elif isinstance(cmd, SetWobblingCmd):
             if self.backend._media_server is not None:
