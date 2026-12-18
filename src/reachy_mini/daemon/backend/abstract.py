@@ -55,7 +55,7 @@ from reachy_mini.utils.interpolation import (
     linear_pose_interpolation,
     time_trajectory,
 )
-from reachy_mini.vision.face_tracking import FaceTracker
+from reachy_mini.vision.face_tracking import FaceTracker, save_tracking_rate
 
 # Set while a play_move runs, so a nested play_move (the initial goto) can tell
 # itself apart from a sibling task re-entering the RLock on the same loop.
@@ -584,6 +584,13 @@ class Backend:
                 self.clear_tracking_aim()
             self._tracking_enabled = True
         return True
+
+    def set_tracking_rate(self, rate: str) -> None:
+        """Change and save how closely the head follows faces (see face_tracking.TRACKING_RATES)."""
+        save_tracking_rate(rate)
+        with self._tracking_lock:
+            if self._tracker is not None:
+                self._tracker.set_rate(rate)
 
     def disable_head_tracking(self) -> None:
         """Disable daemon-side visual head tracking, stopping the detector thread."""
