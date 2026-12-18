@@ -10,6 +10,7 @@ from reachy_mini.vision import face_tracking as ft
 
 
 def test_rate_is_saved_and_defaults_to_balanced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The choice survives a restart; a broken file falls back to the default."""
     monkeypatch.setenv(ft.TRACKING_FILE_ENV, str(tmp_path / "tracking.json"))
     assert ft.load_tracking_rate() == "balanced"
     ft.save_tracking_rate("light")
@@ -21,6 +22,7 @@ def test_rate_is_saved_and_defaults_to_balanced(tmp_path: Path, monkeypatch: pyt
 
 
 def test_tracker_pace_changes_its_detection_rate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Changing the pace changes how often the detector runs."""
     monkeypatch.setenv(ft.TRACKING_FILE_ENV, str(tmp_path / "tracking.json"))
     tracker = ft.FaceTracker()
     assert tracker.fps == 5.0
