@@ -24,6 +24,7 @@ Example usage::
 
 import ctypes
 import ctypes.util
+import json
 import logging
 import math
 import os
@@ -69,8 +70,9 @@ from reachy_mini.utils.daemon import (
 
 gi.require_version("Gst", "1.0")
 gi.require_version("GstApp", "1.0")
+gi.require_version("GstVideo", "1.0")
 
-from gi.repository import GLib, GObject, Gst, GstApp  # noqa: E402, F401
+from gi.repository import GLib, GObject, Gst, GstApp, GstVideo  # noqa: E402, F401
 
 # Hard cap on how long a freshly-added consumer is allowed to spend
 # before its `webrtcbin.connection-state` reaches "connected". In a
@@ -172,6 +174,61 @@ def _session_id_of(webrtcbin: Gst.Element) -> Optional[str]:
     ):
         return name[len(_WEBRTCBIN_NAME_PREFIX) :]
     return None
+
+
+_VIDEO_ENCODER_HINTS = (
+    "h264enc",
+    "h265enc",
+    "vp8enc",
+    "vp9enc",
+    "av1enc",
+    "x264enc",
+    "x265enc",
+)
+
+
+def is_video_encoder(factory_name: str) -> bool:
+    """Whether webrtcsink's encoder *factory_name* encodes video."""
+    return any(hint in factory_name for hint in _VIDEO_ENCODER_HINTS)
+
+
+def video_request(message: str) -> Optional[bool]:
+    """Return the wanted video state of a ``{"type": "set_video", "enabled": ...}`` message, else None."""
+    if "set_video" not in message:
+        return None
+    try:
+        data = json.loads(message)
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or data.get("type") != "set_video":
+        return None
+    enabled = data.get("enabled")
+    return enabled if isinstance(enabled, bool) else None
+
+
+def _branch_entry_pad(encoder: Gst.Element) -> Optional[Gst.Pad]:
+    """Walk up from an encoder to the first pad of its consumer's branch (where its frames come in)."""
+    pad = encoder.get_static_pad("sink")
+    entry = pad
+    for _ in range(16):
+        if pad is None:
+            break
+        peer = pad.get_peer()
+        if peer is None:
+            break
+        element = peer.get_parent_element()
+        if element is None:
+            break
+        sinks = list(element.sinkpads)
+        if len(sinks) != 1 or element.get_factory() is None:
+            break
+        name = element.get_factory().get_name()
+        if name in ("tee", "webrtcsink", "webrtcbin") or name.endswith("src"):
+            entry = peer  # the branch's source pad: drop here
+            break
+        entry = peer
+        pad = sinks[0]
+    return entry
 
 
 def _is_wasapi2src(obj: Optional[GObject.Object]) -> bool:
@@ -363,6 +420,13 @@ class GstMediaServer:
         # Each peer's `webrtcbin`, kept so the pose channel can be opened
         # lazily on `subscribe_pose` rather than eagerly for every peer.
         self._peer_webrtcbins: dict[str, Gst.Element] = {}  # peer_id -> bin
+        # Per-viewer video on/off (`set_video` on the data channel): a viewer
+        # that doesn't show the camera gets no video, and its encoder no
+        # frames, so the robot doesn't spend CPU on a stream nobody watches.
+        self._video_encoders: dict[str, Gst.Element] = {}  # consumer id -> encoder
+        self._video_probes: dict[str, tuple[Gst.Pad, int]] = {}
+        self._video_off: set[str] = set()
+        self._video_lock = Lock()
         # Peers that have opted into the pose stream via `subscribe_pose`. The
         # push timer only exists while this set is non-empty, so an idle
         # session (no 3D mirror on screen) costs nothing - not even a wakeup.
@@ -593,6 +657,12 @@ class GstMediaServer:
         """
         factory = encoder.get_factory()
         factory_name = factory.get_name() if factory else ""
+        if is_video_encoder(factory_name):
+            with self._video_lock:
+                self._video_encoders[consumer_id] = encoder
+                off = consumer_id in self._video_off
+            if off:
+                self._apply_video(consumer_id, False)
         if factory_name == "opusenc":
             if encoder.find_property("inband-fec") is not None:
                 encoder.set_property("inband-fec", True)
@@ -747,6 +817,10 @@ class GstMediaServer:
     ) -> None:
         session_id = _session_id_of(webrtcbin)
         self._logger.info(f"consumer removed: {peer_id} (session {session_id})")
+        with self._video_lock:
+            self._video_encoders.pop(peer_id, None)
+            self._video_probes.pop(peer_id, None)
+            self._video_off.discard(peer_id)
         if session_id is not None:
             self._forget_session_liveness(session_id)
         # A reconnect's new session may already own this peer id: an old
@@ -2580,8 +2654,53 @@ class GstMediaServer:
         self, channel: Gst.Element, message: str, peer_id: str
     ) -> None:
         self._logger.debug(f"Data channel message from peer {peer_id}: {message}")
+        wanted = video_request(message)
+        if wanted is not None:
+            self.set_peer_video(peer_id, wanted)
+            return
         if self._on_data_message:
             self._on_data_message(peer_id, message)
+
+    def set_peer_video(self, peer_id: str, enabled: bool) -> None:
+        """Send this viewer video or not (its encoder then gets no frames)."""
+        with self._video_lock:
+            if enabled:
+                self._video_off.discard(peer_id)
+            else:
+                self._video_off.add(peer_id)
+        self._logger.info(f"video for {peer_id}: {'on' if enabled else 'off'}")
+        self._apply_video(peer_id, enabled)
+
+    def _apply_video(self, peer_id: str, enabled: bool) -> None:
+        """Block or unblock the frames going into this viewer's video encoder."""
+        with self._video_lock:
+            encoder = self._video_encoders.get(peer_id)
+            probe = self._video_probes.pop(peer_id, None)
+        if probe is not None:
+            pad, probe_id = probe
+            pad.remove_probe(probe_id)
+        if encoder is None or enabled:
+            if encoder is not None:
+                # The viewer needs a whole picture to start from again.
+                sink = encoder.get_static_pad("sink")
+                if sink is not None:
+                    sink.send_event(
+                        GstVideo.video_event_new_upstream_force_key_unit(
+                            Gst.CLOCK_TIME_NONE, True, 0
+                        )
+                    )
+            return
+        # Drop at the start of this viewer's own branch, so its scaling and
+        # conversion stop too, not only the encoder.
+        pad = _branch_entry_pad(encoder)
+        if pad is None:
+            return
+        probe_id = pad.add_probe(
+            Gst.PadProbeType.BUFFER | Gst.PadProbeType.BUFFER_LIST,
+            lambda *_: Gst.PadProbeReturn.DROP,
+        )
+        with self._video_lock:
+            self._video_probes[peer_id] = (pad, probe_id)
 
     def session_idle_seconds(self, session_id: str) -> Optional[float]:
         """Seconds since this session's client last showed a sign of life.
