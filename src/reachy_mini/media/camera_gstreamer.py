@@ -39,9 +39,10 @@ Example usage::
     camera.close()
 """
 
+import os
 import platform
 import time
-from threading import Thread
+from threading import Lock, Thread
 from typing import Optional
 
 import numpy as np
@@ -125,6 +126,13 @@ class GStreamerCamera(CameraBase):
         self.resized_K: Optional[npt.NDArray[np.float64]] = self.camera_specs.K
 
         self.pipeline = Gst.Pipeline.new("camera_ipc_reader")
+        # Photo mode (the default): frames from the daemon are dropped before
+        # the colour conversion until someone asks for one, so a reader that
+        # only wants the odd still costs the robot almost nothing.  Set
+        # REACHY_MINI_CAMERA_STREAM=1 to convert every frame (video-rate apps).
+        self.photo_mode = os.environ.get("REACHY_MINI_CAMERA_STREAM", "") not in ("1", "true", "yes")
+        self._valve: Optional[Gst.Element] = None
+        self._read_lock = Lock()
 
         # Create appsink for frame output
         self._appsink_video: GstApp = Gst.ElementFactory.make("appsink")
@@ -201,12 +209,20 @@ class GStreamerCamera(CameraBase):
         if convert is None:
             raise RuntimeError("Failed to create video converter element")
 
+        valve = Gst.ElementFactory.make("valve")
+        if valve is None:
+            raise RuntimeError("Failed to create GStreamer valve element")
+        valve.set_property("drop", self.photo_mode)
+        self._valve = valve
+
         self.pipeline.add(camsrc)
         self.pipeline.add(queue)
+        self.pipeline.add(valve)
         self.pipeline.add(convert)
 
         camsrc.link(queue)
-        queue.link(convert)
+        queue.link(valve)
+        valve.link(convert)
         convert.link(self._appsink_video)
 
     def _on_bus_message(
@@ -243,6 +259,8 @@ class GStreamerCamera(CameraBase):
         self._thread_bus_calls = Thread(target=self._handle_bus_calls, daemon=True)
         self._thread_bus_calls.start()
         GLib.timeout_add_seconds(5, self._dump_latency)
+        if self.photo_mode:
+            return  # nothing flows until the first read()
         # Best-effort wait for the first frame before returning, so callers can
         # read immediately without getting None.
         deadline = time.monotonic() + 2.0
@@ -261,12 +279,28 @@ class GStreamerCamera(CameraBase):
             or ``None`` if no frame is available within the timeout.
 
         """
-        data = get_sample(self._appsink_video, self.logger)
+        if self.photo_mode and self._valve is not None:
+            data = self._take_photo()
+        else:
+            data = get_sample(self._appsink_video, self.logger)
         if data is None:
             return None
         return np.frombuffer(data, dtype=np.uint8).reshape(
             (self.resolution[1], self.resolution[0], 3)
         )
+
+    def _take_photo(self) -> Optional[bytes]:
+        """Let frames through just long enough to get one fresh one."""
+        assert self._valve is not None
+        with self._read_lock:
+            # Anything left in the sink is from the last photo: throw it away.
+            while self._appsink_video.emit("try-pull-sample", 0) is not None:
+                pass
+            self._valve.set_property("drop", False)
+            try:
+                return get_sample(self._appsink_video, self.logger, timeout_ns=Gst.SECOND)
+            finally:
+                self._valve.set_property("drop", True)
 
     def close(self) -> None:
         """Stop the pipeline and release resources."""
