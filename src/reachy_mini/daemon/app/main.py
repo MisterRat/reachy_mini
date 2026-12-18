@@ -256,6 +256,8 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
                     hardware_config_filepath=args.hardware_config_filepath,
                     on_wake_up_callback=on_wake_up_callback,
                 )
+                if not args.sim and not args.mockup_sim and not args.no_media:
+                    await asyncio.to_thread(volume.apply_startup_volume)
 
             if (
                 args.autostart

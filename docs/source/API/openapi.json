@@ -2943,6 +2943,70 @@
         }
       }
     },
+    "/api/volume/startup": {
+      "get": {
+        "summary": "Get Startup Volume",
+        "description": "Return the speaker volume the robot starts with.",
+        "operationId": "get_startup_volume_api_volume_startup_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Get Startup Volume Api Volume Startup Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Set Startup Volume",
+        "description": "Change the speaker volume the robot starts with (saved on the robot).",
+        "operationId": "set_startup_volume_api_volume_startup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VolumeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Set Startup Volume Api Volume Startup Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/volume/test-sound": {
       "post": {
         "summary": "Play Test Sound",
