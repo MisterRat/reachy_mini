@@ -439,6 +439,10 @@ def _removable_server() -> GstMediaServer:
     server._pose_channel_bins = {}
     server._pose_subscribed_on = {}
     server._pose_lock = Lock()
+    server._video_encoders = {}
+    server._video_probes = {}
+    server._video_off = set()
+    server._video_lock = Lock()
     for name in (
         "_forget_session_liveness",
         "_cleanup_incoming_audio",
@@ -485,6 +489,10 @@ def test_stale_session_removal_only_frees_its_own_audio_and_pose(
     server._pose_subscribers = set()
     server._pose_subscribed_on = {}
     server._pose_lock = Lock()
+    server._video_encoders = {}
+    server._video_probes = {}
+    server._video_off = set()
+    server._video_lock = Lock()
     server._webrtcechoprobe = None
     server._on_peer_disconnect = None
     server._forget_session_liveness = MagicMock()

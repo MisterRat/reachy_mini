@@ -1,0 +1,37 @@
+# Outside addresses the code is allowed to mention, and why each is harmless.
+# Checked by fork/ci/outside_addresses.py on every pull request and every sync
+# with Pollen. A new address fails the check until it is added here.
+#
+# Before adding one: find what calls it (the check prints file:line), make sure
+# offline mode blocks it, or that it only runs after the user turns something
+# on (remote access, an update, an app install), then write that reason.
+#
+# address                                   # why it's OK
+
+# --- Links in comments, docstrings and help text (never contacted) ---
+docs.opencv.org                             # link in a comment
+emanual.robotis.com                         # motor manual links in comments
+hal.science                                 # paper reference in a comment
+math.stackexchange.com                      # reference in a comment
+www.boris-belousov.net                      # reference in a comment
+wiki.seeedstudio.com                        # microphone docs link in a comment
+www.xmos.com                                # audio chip docs link in a comment
+reachy-relay.example.workers.dev            # example address in relay_config's docstring
+owner-name.hf.space                         # example in a JS SDK comment (client-hello.ts): the Space-id check only runs when the page itself is a Hugging Face Space
+owner-name.static.hf.space                  # same comment, static Spaces
+
+# --- Only when the user turns on remote access (Hugging Face relay) ---
+pollen-robotics-reachy-mini-central.hf.space  # Hugging Face relay; offline mode keeps it off unless the user picks it (relay_config)
+fastrtc-turn-service.hf.space               # Hugging Face TURN credentials; only with the Hugging Face relay turned on
+stun.l.google.com                           # public STUN in the JS SDK and cloud consumer; only for relay connections, never local mode
+
+# --- Blocked by offline mode (tests/unit_tests/test_offline_mode.py) ---
+eu.i.posthog.com                            # telemetry; never sent in offline mode
+pypi.org                                    # daemon update check; update routes refuse in offline mode
+api.github.com                              # update-to-git-ref check; update routes refuse in offline mode
+
+# --- Only on an explicit user action (installing or publishing an app, signing in) ---
+huggingface.co                              # app store, app installs, HF sign-in, app publishing; app store returns nothing offline. JS SDK only checks a Space id when the page itself is a Hugging Face Space. ALSO: KNOWN LEAK, the old dashboard page at / makes the visitor's browser load sticker images from huggingface.co (main.py REDIRECT_HTML)
+tfrere-reachy-sticker-generator.hf.space    # same old dashboard page at /: community stickers (see the KNOWN LEAK note above)
+pollen-robotics-reachy-mini.hf.space        # "Download the app" link on the old dashboard page (a link, only followed if clicked)
+github.com                                  # app and daemon installs from git (user action), links in comments
