@@ -624,6 +624,24 @@
         }
       }
     },
+    "/api/camera/photo": {
+      "get": {
+        "summary": "Get Camera Photo",
+        "description": "Take one picture with the robot's camera and return it as a JPEG.\n\nWaits a few seconds for a move in progress to finish, so the picture shows\nwhere the head was asked to look. The picture is not kept on the robot.",
+        "operationId": "get_camera_photo_api_camera_photo_get",
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "503": {
+            "description": "The camera can't take a picture right now."
+          }
+        }
+      }
+    },
     "/api/daemon/start": {
       "post": {
         "summary": "Start Daemon",
