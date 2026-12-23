@@ -624,6 +624,83 @@
         }
       }
     },
+    "/api/camera/photo/allowed": {
+      "get": {
+        "summary": "Get Pictures Allowed",
+        "description": "Whether AI apps may take pictures (off until the owner turns it on).",
+        "operationId": "get_pictures_allowed_api_camera_photo_allowed_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PicturesAllowed"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Set Pictures Allowed",
+        "description": "Allow or stop pictures for AI apps, at once; saved on the robot.",
+        "operationId": "set_pictures_allowed_api_camera_photo_allowed_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PicturesAllowed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PicturesAllowed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/camera/photo": {
+      "get": {
+        "summary": "Get Camera Photo",
+        "description": "Take one picture with the robot's camera and return it as a JPEG.\n\nWaits a few seconds for a move in progress to finish, so the picture shows\nwhere the head was asked to look. The picture is not kept on the robot.",
+        "operationId": "get_camera_photo_api_camera_photo_get",
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "403": {
+            "description": "The owner hasn't allowed pictures."
+          },
+          "503": {
+            "description": "The camera can't take a picture right now."
+          }
+        }
+      }
+    },
     "/api/daemon/start": {
       "post": {
         "summary": "Start Daemon",
@@ -4753,6 +4830,20 @@
         ],
         "title": "NfcWriteResult",
         "description": "Result of a write attempt.\n\n``error`` is a stable code rather than a sentence: ``NO_TAG``,\n``TOO_LONG``, ``LOCKED``, ``UNKNOWN_TAG``, ``WRITE_REFUSED``,\n``WRITE_ERROR``, ``COLLISION``, ``NOT_CONNECTED``, ``LINK_LOST``,\n``BUSY``, ``DRIVER_MISSING``.\n\n``WRITE_REFUSED``: the tag refused a page (locked or password-protected\npage on a tag otherwise declared writable). When the refusal comes after\nthe first page, the tag now reads as blank: its previous content is lost.\nThe same applies to ``NO_TAG`` when the tag is removed during the write.\n``BUSY``: another operation holds the reader, nothing was written."
+      },
+      "PicturesAllowed": {
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allowed"
+        ],
+        "title": "PicturesAllowed",
+        "description": "Whether AI apps may take pictures."
       },
       "PlaySoundRequest": {
         "properties": {

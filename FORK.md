@@ -91,6 +91,9 @@ nothing else is moving it; any other command stops it at once.
   `GET`/`POST /api/media/tracking/rate`, saved on the robot.
 - **Camera photo mode**: an app's camera reader converts a frame only when one is asked
   for (`REACHY_MINI_CAMERA_STREAM=1` converts every frame).
+- **One photo over the REST API**: `GET /api/camera/photo` returns a JPEG of what the
+  camera sees now (after a move in progress), without starting video. Nothing is kept.
+  Off (HTTP 403) until allowed: `GET`/`PUT /api/camera/photo/allowed`, saved on the robot.
 - **Video per viewer**: a viewer that hides the camera stops getting frames
   (`set_video` on the data channel), before its video encoder.
 
