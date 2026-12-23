@@ -45,8 +45,7 @@ services) are never affected.
   token it moves to `127.0.0.1:8444` and a small token-checking relay takes
   port 8443.
 
-The daemon swap tool in
-[Reachy_Mini_Local_Studio](https://github.com/MisterRat/Reachy_Mini_Local_Studio/tree/main/tools/daemon-swap)
+[Reachy Mini Local Studio](https://github.com/MisterRat/Reachy_Mini_Local_Studio)
 creates a random token when it installs this daemon, shows it with a Copy button,
 and can replace it later.
 
@@ -76,6 +75,34 @@ Environment overrides: `REACHY_MINI_RELAY`, `REACHY_CENTRAL_URL`,
 `REACHY_RELAY_TOKEN`, `REACHY_TURN_URL`, `REACHY_MINI_RELAY_STUN`,
 `REACHY_MINI_COMMAND_LINK`. Code: `utils/relay_config.py`,
 `media/command_link.py`.
+
+### Idle behaviours (off by default)
+
+Small movements while nobody is using the robot: breathing, looking around, the
+antennas, and now and then a dance or other non-feeling move from the libraries
+already on the robot. `GET`/`PUT /api/idle`, saved in `~/.config/reachy_mini/idle.json`.
+Defaults: off; breathing, looking around and antennas ticked, dances not; calm pace,
+start after 120 s, stop after 30 minutes. It idles only when the robot is awake and
+nothing else is moving it; any other command stops it at once.
+
+### Lighter on the robot
+
+- **Face following pace**: smooth (10 a second), balanced (5, the default) or light (2):
+  `GET`/`POST /api/media/tracking/rate`, saved on the robot.
+- **Camera photo mode**: an app's camera reader converts a frame only when one is asked
+  for (`REACHY_MINI_CAMERA_STREAM=1` converts every frame).
+- **Video per viewer**: a viewer that hides the camera stops getting frames
+  (`set_video` on the data channel), before its video encoder.
+
+### Start-up volume
+
+At start-up the speaker is set to the start-up volume, 75% unless changed:
+`GET`/`POST /api/volume/startup`, saved on the robot.
+
+### Fixes
+
+- An app started from the data channel or at start-up and stopped from the web API no
+  longer fails with "attached to a different loop" (HTTP 400).
 
 ### Local mode for the JavaScript SDK
 

@@ -51,7 +51,9 @@ the fork's own changes: `v1.16.0-local` is Pollen's `v1.16.0` with this fork's
 changes. When the fork gains a feature between Pollen releases, the next one is
 `v1.16.0-local.2`, and so on. The package version stays Pollen's (`1.16.0`).
 
-Studio installs the newest `-local` release on the robot.
+Studio installs the `-local` release it was built and tested with
+(`reachy_studio/fork_version.py`); *Follow the fork* opens a Studio pull request
+for each new one.
 
 ## One-time setup
 
