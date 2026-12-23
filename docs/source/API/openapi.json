@@ -624,6 +624,83 @@
         }
       }
     },
+    "/api/camera/photo/allowed": {
+      "get": {
+        "summary": "Get Pictures Allowed",
+        "description": "Whether AI apps may take pictures (off until the owner turns it on).",
+        "operationId": "get_pictures_allowed_api_camera_photo_allowed_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PicturesAllowed"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Set Pictures Allowed",
+        "description": "Allow or stop pictures for AI apps, at once; saved on the robot.",
+        "operationId": "set_pictures_allowed_api_camera_photo_allowed_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PicturesAllowed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PicturesAllowed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/camera/photo": {
+      "get": {
+        "summary": "Get Camera Photo",
+        "description": "Take one picture with the robot's camera and return it as a JPEG.\n\nWaits a few seconds for a move in progress to finish, so the picture shows\nwhere the head was asked to look. The picture is not kept on the robot.",
+        "operationId": "get_camera_photo_api_camera_photo_get",
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "403": {
+            "description": "The owner hasn't allowed pictures."
+          },
+          "503": {
+            "description": "The camera can't take a picture right now."
+          }
+        }
+      }
+    },
     "/api/daemon/start": {
       "post": {
         "summary": "Start Daemon",
@@ -1372,6 +1449,66 @@
         }
       }
     },
+    "/api/idle": {
+      "get": {
+        "summary": "Get Idle",
+        "description": "Return the idle settings and what the robot is doing.",
+        "operationId": "get_idle_api_idle_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Idle Api Idle Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Set Idle",
+        "description": "Change idle settings (saved on the robot).",
+        "operationId": "set_idle_api_idle_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdleUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Set Idle Api Idle Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/kinematics/info": {
       "get": {
         "summary": "Get Kinematics Info",
@@ -1699,6 +1836,66 @@
                   },
                   "type": "object",
                   "title": "Response Enable Tracking Api Media Tracking Enable Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/media/tracking/rate": {
+      "get": {
+        "summary": "Get Tracking Rate",
+        "description": "Return how closely the head follows faces, and the choices (checks per second).",
+        "operationId": "get_tracking_rate_api_media_tracking_rate_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Tracking Rate Api Media Tracking Rate Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Set Tracking Rate",
+        "description": "Change and save how closely the head follows faces (smooth 10/s, balanced 5/s, light 2/s).",
+        "operationId": "set_tracking_rate_api_media_tracking_rate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackingRateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Set Tracking Rate Api Media Tracking Rate Post"
                 }
               }
             }
@@ -2823,6 +3020,70 @@
         }
       }
     },
+    "/api/volume/startup": {
+      "get": {
+        "summary": "Get Startup Volume",
+        "description": "Return the speaker volume the robot starts with.",
+        "operationId": "get_startup_volume_api_volume_startup_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Get Startup Volume Api Volume Startup Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Set Startup Volume",
+        "description": "Change the speaker volume the robot starts with (saved on the robot).",
+        "operationId": "set_startup_volume_api_volume_startup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VolumeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Set Startup Volume Api Volume Startup Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/volume/test-sound": {
       "post": {
         "summary": "Play Test Sound",
@@ -3174,6 +3435,20 @@
             },
             "type": "array",
             "title": "D"
+          },
+          "calibration_size": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Calibration Size"
+          },
+          "crop": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Crop"
           }
         },
         "type": "object",
@@ -3182,10 +3457,12 @@
           "available_resolutions",
           "default_resolution",
           "K",
-          "D"
+          "D",
+          "calibration_size",
+          "crop"
         ],
         "title": "CameraSpecsResponse",
-        "description": "Full camera specifications as detected by the daemon."
+        "description": "Full camera specifications as detected by the daemon.\n\n``K`` and ``D`` are in ``calibration_size`` pixels; the default stream\nshows the ``crop`` (x, y, w, h) region of that frame, so its matrix is\n``fx * w_stream / w``, ``cx = (cx - x) * w_stream / w`` (same for y)."
       },
       "DaemonState": {
         "type": "string",
@@ -3781,6 +4058,110 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "IdleUpdate": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "breathing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breathing"
+          },
+          "look_around": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Look Around"
+          },
+          "antennas": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Antennas"
+          },
+          "moves": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moves"
+          },
+          "pace": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "calm",
+                  "normal",
+                  "lively"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pace"
+          },
+          "start_after_s": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3600.0,
+                "minimum": 5.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start After S"
+          },
+          "time_limit_min": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1440.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Limit Min"
+          }
+        },
+        "type": "object",
+        "title": "IdleUpdate",
+        "description": "Fields to change; anything left out keeps its current value."
       },
       "ImuData": {
         "properties": {
@@ -4450,6 +4831,20 @@
         "title": "NfcWriteResult",
         "description": "Result of a write attempt.\n\n``error`` is a stable code rather than a sentence: ``NO_TAG``,\n``TOO_LONG``, ``LOCKED``, ``UNKNOWN_TAG``, ``WRITE_REFUSED``,\n``WRITE_ERROR``, ``COLLISION``, ``NOT_CONNECTED``, ``LINK_LOST``,\n``BUSY``, ``DRIVER_MISSING``.\n\n``WRITE_REFUSED``: the tag refused a page (locked or password-protected\npage on a tag otherwise declared writable). When the refusal comes after\nthe first page, the tag now reads as blank: its previous content is lost.\nThe same applies to ``NO_TAG`` when the tag is removed during the write.\n``BUSY``: another operation holds the reader, nothing was written."
       },
+      "PicturesAllowed": {
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allowed"
+        ],
+        "title": "PicturesAllowed",
+        "description": "Whether AI apps may take pictures."
+      },
       "PlaySoundRequest": {
         "properties": {
           "file": {
@@ -4786,6 +5181,25 @@
         ],
         "title": "TokenResponse",
         "description": "Response model for token operations."
+      },
+      "TrackingRateRequest": {
+        "properties": {
+          "rate": {
+            "type": "string",
+            "enum": [
+              "smooth",
+              "balanced",
+              "light"
+            ],
+            "title": "Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rate"
+        ],
+        "title": "TrackingRateRequest",
+        "description": "How closely the head follows faces: more checks a second cost the robot more CPU."
       },
       "ValidationError": {
         "properties": {
