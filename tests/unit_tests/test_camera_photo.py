@@ -6,6 +6,7 @@ import os
 import struct
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -17,6 +18,13 @@ from reachy_mini.daemon.app.dependencies import get_daemon
 from reachy_mini.daemon.app.routers import camera, move
 from reachy_mini.media import photo
 from reachy_mini.media.camera_constants import CameraSpecs
+
+
+@pytest.fixture(autouse=True)
+def _pictures_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Start with pictures allowed (kept away from this computer's own file)."""
+    monkeypatch.setenv(photo.PICTURES_FILE_ENV, str(tmp_path / "cfg" / "pictures.json"))
+    photo.allow_pictures(True)
 
 
 def _client(*, released: bool = False, available: bool = True) -> TestClient:
@@ -52,6 +60,29 @@ def test_photo_says_why_there_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
         r = client.get("/camera/photo")
         assert r.status_code == 503
         assert why in r.json()["detail"]
+
+
+def test_off_until_the_owner_allows_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No choice or a broken file means no; the switch works at once, both ways."""
+    taken: list[int] = []
+    monkeypatch.setattr(photo, "take_photo", lambda specs: taken.append(1) or b"x")
+    client = _client()
+    photo._pictures_file().unlink()
+    assert client.get("/camera/photo/allowed").json() == {"allowed": False}
+    r = client.get("/camera/photo")
+    assert r.status_code == 403 and "turned off" in r.json()["detail"]
+    for broken in ("not json", "[]", '{"allowed": "no"}'):
+        photo._pictures_file().write_text(broken)
+        assert client.get("/camera/photo").status_code == 403
+    assert not taken
+
+    assert (
+        client.put("/camera/photo/allowed", json={"allowed": True}).status_code == 200
+    )
+    assert client.get("/camera/photo").status_code == 200
+    client.put("/camera/photo/allowed", json={"allowed": False})
+    assert client.get("/camera/photo").status_code == 403
+    assert len(taken) == 1
 
 
 def test_photo_waits_for_the_move(monkeypatch: pytest.MonkeyPatch) -> None:

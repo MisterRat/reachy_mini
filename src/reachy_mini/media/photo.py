@@ -2,18 +2,46 @@
 
 The reader connects to the daemon's own camera feed for the one frame and
 leaves again, so nothing extra runs between photos and no photo is kept.
+
+Off until the owner allows it. The choice is saved on the robot, so it holds for
+everyone who asks over the REST API: Studio's MCP server and the relay's.
 """
 
 from __future__ import annotations
 
+import json
+import os
 import time
+from pathlib import Path
 from threading import Lock
 from typing import Optional
 
 from reachy_mini.media.camera_constants import CameraSpecs
 
 PHOTO_TIMEOUT_S = 4.0
+PICTURES_FILE_ENV = "REACHY_MINI_PICTURES_FILE"
+DEFAULT_PICTURES_FILE = "~/.config/reachy_mini/pictures.json"
 _one_at_a_time = Lock()
+
+
+def _pictures_file() -> Path:
+    return Path(os.environ.get(PICTURES_FILE_ENV) or DEFAULT_PICTURES_FILE).expanduser()
+
+
+def pictures_allowed() -> bool:
+    """Whether the owner lets AI apps take pictures (no, unless saved as yes)."""
+    try:
+        saved = json.loads(_pictures_file().read_text(encoding="utf-8"))
+        return bool(saved["allowed"] is True)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def allow_pictures(allowed: bool) -> None:
+    """Save whether AI apps may take pictures."""
+    path = _pictures_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"allowed": allowed}) + "\n", encoding="utf-8")
 
 
 def take_photo(
