@@ -125,7 +125,7 @@ class TouchDetector:
     few polls, so a quick move of the robot's own is no touch.
     """
 
-    def __init__(self, threshold: float = 0.35, polls: int = 3) -> None:
+    def __init__(self, threshold: float = 0.26, polls: int = 3) -> None:
         """Set how far (radians) and for how many polls in a row."""
         self._threshold, self._polls = threshold, polls
         self._rest: Optional[tuple[float, float]] = None
