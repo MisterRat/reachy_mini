@@ -113,7 +113,7 @@
     "/api/agenda/items/{item_id}/told": {
       "post": {
         "summary": "Told Item",
-        "description": "An app has spoken about a ringing or missed item.",
+        "description": "Note that an app has spoken about a ringing or missed item.",
         "operationId": "told_item_api_agenda_items__item_id__told_post",
         "parameters": [
           {

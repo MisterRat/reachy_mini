@@ -80,7 +80,7 @@ def remove_item(item_id: str, request: Request) -> dict[str, Any]:
 
 @router.post("/items/{item_id}/told")
 def told_item(item_id: str, request: Request) -> dict[str, bool]:
-    """An app has spoken about a ringing or missed item."""
+    """Note that an app has spoken about a ringing or missed item."""
     return {"ok": _agenda(request).told(item_id)}
 
 

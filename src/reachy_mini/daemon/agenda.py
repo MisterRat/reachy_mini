@@ -435,7 +435,7 @@ class Agenda:
         ]
 
     def told(self, item_id: str) -> bool:
-        """An app has spoken about it: a missed item or a reminder is done, the rest rings on until stopped."""
+        """Note that an app has spoken about it: a missed item or a reminder is done, the rest rings on until stopped."""
         with self._lock:
             item = next((i for i in self._items if i.id == item_id), None)
             if item is None or item.state == "waiting":
