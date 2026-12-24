@@ -136,8 +136,8 @@ def make_startup_app_launcher(app_manager: AppManager, name: str) -> Callable[[]
 class AntennaTouchDetector:
     """Hysteresis detector for antenna touches relative to the idle pose."""
 
-    press_delta_rad: float = 0.25
-    release_delta_rad: float = 0.10
+    press_delta_rad: float = 0.17
+    release_delta_rad: float = 0.08
     _reference: tuple[float, float] | None = None
     _armed: bool = False
 
