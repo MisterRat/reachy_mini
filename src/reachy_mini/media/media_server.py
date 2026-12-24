@@ -24,6 +24,7 @@ Example usage::
 
 import ctypes
 import ctypes.util
+import json
 import logging
 import math
 import os
@@ -50,6 +51,8 @@ from reachy_mini.media.camera_constants import (
     MujocoCameraSpecs,
     ReachyMiniLiteCamSpecs,
 )
+from reachy_mini.media.camera_timestamps import CameraFrameTimestamps
+from reachy_mini.media.camera_utils import default_crop
 from reachy_mini.media.device_detection import get_audio_device, get_video_device
 from reachy_mini.media.gstreamer_utils import (
     SoundPlaybin,
@@ -67,8 +70,9 @@ from reachy_mini.utils.daemon import (
 
 gi.require_version("Gst", "1.0")
 gi.require_version("GstApp", "1.0")
+gi.require_version("GstVideo", "1.0")
 
-from gi.repository import GLib, GObject, Gst, GstApp  # noqa: E402, F401
+from gi.repository import GLib, GObject, Gst, GstApp, GstVideo  # noqa: E402, F401
 
 # Hard cap on how long a freshly-added consumer is allowed to spend
 # before its `webrtcbin.connection-state` reaches "connected". In a
@@ -115,6 +119,10 @@ PIPELINE_RESTART_WINDOW_S = 60.0
 # camera fails synchronously with libcamerasrc, but only once the state change
 # completes with mfvideosrc (Windows), which takes well under a second.
 PIPELINE_START_TIMEOUT_S = 5
+
+# imx708 mode libcamera picks on its own for 720p: the 3072x1728 center of
+# the sensor, 2x2 binned. Pinned with the specs' default crop.
+IMX708_720P_MODE = "sensor/config,width=1536,height=864,depth=10"
 
 
 @dataclass
@@ -166,6 +174,61 @@ def _session_id_of(webrtcbin: Gst.Element) -> Optional[str]:
     ):
         return name[len(_WEBRTCBIN_NAME_PREFIX) :]
     return None
+
+
+_VIDEO_ENCODER_HINTS = (
+    "h264enc",
+    "h265enc",
+    "vp8enc",
+    "vp9enc",
+    "av1enc",
+    "x264enc",
+    "x265enc",
+)
+
+
+def is_video_encoder(factory_name: str) -> bool:
+    """Whether webrtcsink's encoder *factory_name* encodes video."""
+    return any(hint in factory_name for hint in _VIDEO_ENCODER_HINTS)
+
+
+def video_request(message: str) -> Optional[bool]:
+    """Return the wanted video state of a ``{"type": "set_video", "enabled": ...}`` message, else None."""
+    if "set_video" not in message:
+        return None
+    try:
+        data = json.loads(message)
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or data.get("type") != "set_video":
+        return None
+    enabled = data.get("enabled")
+    return enabled if isinstance(enabled, bool) else None
+
+
+def _branch_entry_pad(encoder: Gst.Element) -> Optional[Gst.Pad]:
+    """Walk up from an encoder to the first pad of its consumer's branch (where its frames come in)."""
+    pad = encoder.get_static_pad("sink")
+    entry = pad
+    for _ in range(16):
+        if pad is None:
+            break
+        peer = pad.get_peer()
+        if peer is None:
+            break
+        element = peer.get_parent_element()
+        if element is None:
+            break
+        sinks = list(element.sinkpads)
+        if len(sinks) != 1 or element.get_factory() is None:
+            break
+        name = element.get_factory().get_name()
+        if name in ("tee", "webrtcsink", "webrtcbin") or name.endswith("src"):
+            entry = peer  # the branch's source pad: drop here
+            break
+        entry = peer
+        pad = sinks[0]
+    return entry
 
 
 def _is_wasapi2src(obj: Optional[GObject.Object]) -> bool:
@@ -357,6 +420,13 @@ class GstMediaServer:
         # Each peer's `webrtcbin`, kept so the pose channel can be opened
         # lazily on `subscribe_pose` rather than eagerly for every peer.
         self._peer_webrtcbins: dict[str, Gst.Element] = {}  # peer_id -> bin
+        # Per-viewer video on/off (`set_video` on the data channel): a viewer
+        # that doesn't show the camera gets no video, and its encoder no
+        # frames, so the robot doesn't spend CPU on a stream nobody watches.
+        self._video_encoders: dict[str, Gst.Element] = {}  # consumer id -> encoder
+        self._video_probes: dict[str, tuple[Gst.Pad, int]] = {}
+        self._video_off: set[str] = set()
+        self._video_lock = Lock()
         # Peers that have opted into the pose stream via `subscribe_pose`. The
         # push timer only exists while this set is non-empty, so an idle
         # session (no 3D mirror on screen) costs nothing - not even a wakeup.
@@ -374,6 +444,10 @@ class GstMediaServer:
         # lock, a subscribe interleaved with a disarm could observe a stale
         # source id, skip the re-arm, and leave the stream permanently dead.
         self._pose_lock = Lock()
+        # ``unixfdsrc`` preserves the camera buffer offset but resets its PTS.
+        # Use the shared offset to hand the producer-side frame time to local
+        # consumers such as daemon face tracking.
+        self._camera_frame_timestamps = CameraFrameTimestamps()
         # Optional callback fired on the GStreamer thread when a peer
         # leaves; used by the backend to free per-peer resources such
         # as the journalctl subprocess for a `subscribe_logs` stream.
@@ -434,6 +508,12 @@ class GstMediaServer:
 
             configured = get_turn_enabled()
             enable_turn = True if configured is None else configured
+        from reachy_mini.utils.relay_config import relay_settings
+
+        if not relay_settings().enabled:
+            # TURN credentials come from the relay's service: only with remote
+            # access turned on (Hugging Face or your own relay).
+            enable_turn = False
         # Refreshed off-thread so `_consumer_added` can read credentials
         # without doing I/O on the thread that builds the SDP offer.
         # None when relay candidates are disabled.
@@ -446,11 +526,24 @@ class GstMediaServer:
         if self._turn is not None:
             self._turn.start()
 
+        # Fork: with an access token, GStreamer's (unauthenticated) signalling
+        # server moves to loopback and a token-checking relay takes port 8443.
+        from reachy_mini.utils.access_token import daemon_token
+
+        self._access_token = daemon_token()
+        self._signaling_guard = None
+        if self._access_token:
+            from reachy_mini.media.signaling_guard import SignalingGuard
+
+            self._signaling_guard = SignalingGuard(self._access_token)
+            self._signaling_guard.start()
+
         self._build_pipeline()
         self._pipeline_needs_rebuild = False
 
     def _build_pipeline(self) -> None:
         """Build (or rebuild) the GStreamer pipeline from scratch."""
+        self._camera_frame_timestamps.clear()
         self._pipeline_sender = Gst.Pipeline.new("reachymini_webrtc_sender")
         self._bus_sender = self._pipeline_sender.get_bus()
         self._bus_sender.add_watch(
@@ -473,6 +566,10 @@ class GstMediaServer:
         bury that real error under an unraisable `AttributeError`.
         """
         self._logger.debug("Cleaning up GstMediaServer")
+        guard = getattr(self, "_signaling_guard", None)
+        if guard is not None:
+            guard.stop()
+            self._signaling_guard = None
         turn = getattr(self, "_turn", None)
         if turn is not None:
             turn.stop()
@@ -511,6 +608,25 @@ class GstMediaServer:
         meta_structure.set_value("name", "reachymini")
         webrtcsink.set_property("meta", meta_structure)
         webrtcsink.set_property("run-signalling-server", True)
+        if getattr(self, "_access_token", None):
+            from reachy_mini.media.signaling_guard import INTERNAL_PORT
+
+            webrtcsink.set_property("signalling-server-host", "127.0.0.1")
+            webrtcsink.set_property("signalling-server-port", INTERNAL_PORT)
+            webrtcsink.get_property("signaller").set_property(
+                "uri", f"ws://127.0.0.1:{INTERNAL_PORT}"
+            )
+        from reachy_mini.utils.relay_config import relay_settings
+
+        relay = relay_settings()
+        if not relay.enabled:
+            # webrtcsink defaults to Google's public STUN server; on a LAN the
+            # host candidates are all a session needs.
+            webrtcsink.set_property("stun-server", None)
+        elif relay.stun:
+            # Remote access on: the chosen relay's STUN server (Cloudflare's for
+            # your own relay, Google's for Hugging Face as upstream).
+            webrtcsink.set_property("stun-server", relay.stun)
 
         webrtcsink.connect("consumer-added", self._consumer_added)
         webrtcsink.connect("consumer-removed", self._consumer_removed)
@@ -541,6 +657,12 @@ class GstMediaServer:
         """
         factory = encoder.get_factory()
         factory_name = factory.get_name() if factory else ""
+        if is_video_encoder(factory_name):
+            with self._video_lock:
+                self._video_encoders[consumer_id] = encoder
+                off = consumer_id in self._video_off
+            if off:
+                self._apply_video(consumer_id, False)
         if factory_name == "opusenc":
             if encoder.find_property("inband-fec") is not None:
                 encoder.set_property("inband-fec", True)
@@ -695,6 +817,10 @@ class GstMediaServer:
     ) -> None:
         session_id = _session_id_of(webrtcbin)
         self._logger.info(f"consumer removed: {peer_id} (session {session_id})")
+        with self._video_lock:
+            self._video_encoders.pop(peer_id, None)
+            self._video_probes.pop(peer_id, None)
+            self._video_off.discard(peer_id)
         if session_id is not None:
             self._forget_session_liveness(session_id)
         # A reconnect's new session may already own this peer id: an old
@@ -1125,8 +1251,27 @@ class GstMediaServer:
         return elements
 
     def _build_libcamera_source(self) -> list[Gst.Element]:
-        """Build source chain for RPi CSI camera (libcamerasrc)."""
+        """Build source chain for RPi CSI camera (libcamerasrc).
+
+        Where libcamerasrc exposes sensor-config and scaler-crop (recent OS
+        images), pins the sensor mode and crop the specs' K assumes, so an
+        OS update changing libcamera's own choice cannot silently break it.
+        """
         camerasrc = Gst.ElementFactory.make("libcamerasrc")
+        if (
+            camerasrc is not None
+            and camerasrc.find_property("sensor-config") is not None
+            and camerasrc.find_property("scaler-crop") is not None
+        ):
+            camerasrc.set_property(
+                "sensor-config", Gst.Structure.new_from_string(IMX708_720P_MODE)
+            )
+            crop = default_crop(self.camera_specs)
+            Gst.util_set_object_arg(camerasrc, "scaler-crop", "<%d,%d,%d,%d>" % crop)
+        elif camerasrc is not None:
+            self._logger.info(
+                "libcamerasrc has no sensor-config/scaler-crop: sensor mode left to libcamera"
+            )
         caps = Gst.Caps.from_string(
             f"video/x-raw,width={self.resolution[0]},height={self.resolution[1]},"
             f"framerate={self.framerate}/1,format=YUY2,"
@@ -1295,6 +1440,14 @@ class GstMediaServer:
                 os.remove(CAMERA_SOCKET_PATH)
             ipc_sink.set_property("socket-path", CAMERA_SOCKET_PATH)
 
+        sink_pad = ipc_sink.get_static_pad("sink")
+        if sink_pad is not None:
+            sink_pad.add_probe(
+                Gst.PadProbeType.BUFFER,
+                self._record_camera_frame_timestamp,
+                pipeline,
+            )
+
         # On RPi, libcamerasrc produces dmabuf FD-backed buffers natively,
         # so unixfdsink works directly.  On other platforms we need the
         # identity + videoconvert workaround described above.
@@ -1337,6 +1490,51 @@ class GstMediaServer:
         """
         enc = Gst.ElementFactory.make("v4l2h264enc")
         return enc is not None and enc.find_property("bitrate") is not None
+
+    def _record_camera_frame_timestamp(
+        self,
+        _pad: Gst.Pad,
+        info: Gst.PadProbeInfo,
+        pipeline: Gst.Pipeline,
+    ) -> int:
+        """Remember producer time for the exact frame handed to local IPC."""
+        buffer = info.get_buffer()
+        if buffer is None:
+            return int(Gst.PadProbeReturn.OK)
+
+        offset = int(buffer.offset)
+        if offset == int(Gst.BUFFER_OFFSET_NONE):
+            return int(Gst.PadProbeReturn.OK)
+
+        handoff_monotonic = time.monotonic()
+        frame_running_s: float | None = None
+        running_s: float | None = None
+        try:
+            pts = int(buffer.pts)
+            running = int(pipeline.get_current_running_time())
+            segment_event = _pad.get_sticky_event(Gst.EventType.SEGMENT, 0)
+            if segment_event is not None and pts != int(Gst.CLOCK_TIME_NONE):
+                segment = segment_event.parse_segment()
+                frame_running = int(segment.to_running_time(Gst.Format.TIME, pts))
+                if frame_running != int(Gst.CLOCK_TIME_NONE):
+                    frame_running_s = frame_running / float(Gst.SECOND)
+            if running != int(Gst.CLOCK_TIME_NONE):
+                running_s = running / float(Gst.SECOND)
+        except Exception:
+            # Timing metadata must never interrupt the camera path. The
+            # pre-IPC handoff instant remains a safe, slightly later fallback.
+            pass
+        self._camera_frame_timestamps.record(
+            offset,
+            handoff_monotonic,
+            frame_running_time_s=frame_running_s,
+            pipeline_running_time_s=running_s,
+        )
+        return int(Gst.PadProbeReturn.OK)
+
+    def pop_camera_frame_timestamp(self, frame_offset: int) -> float | None:
+        """Return and remove the producer-side timestamp for an IPC frame."""
+        return self._camera_frame_timestamps.pop(frame_offset)
 
     def _build_rpi_encoder_branch(
         self,
@@ -2456,8 +2654,53 @@ class GstMediaServer:
         self, channel: Gst.Element, message: str, peer_id: str
     ) -> None:
         self._logger.debug(f"Data channel message from peer {peer_id}: {message}")
+        wanted = video_request(message)
+        if wanted is not None:
+            self.set_peer_video(peer_id, wanted)
+            return
         if self._on_data_message:
             self._on_data_message(peer_id, message)
+
+    def set_peer_video(self, peer_id: str, enabled: bool) -> None:
+        """Send this viewer video or not (its encoder then gets no frames)."""
+        with self._video_lock:
+            if enabled:
+                self._video_off.discard(peer_id)
+            else:
+                self._video_off.add(peer_id)
+        self._logger.info(f"video for {peer_id}: {'on' if enabled else 'off'}")
+        self._apply_video(peer_id, enabled)
+
+    def _apply_video(self, peer_id: str, enabled: bool) -> None:
+        """Block or unblock the frames going into this viewer's video encoder."""
+        with self._video_lock:
+            encoder = self._video_encoders.get(peer_id)
+            probe = self._video_probes.pop(peer_id, None)
+        if probe is not None:
+            pad, probe_id = probe
+            pad.remove_probe(probe_id)
+        if encoder is None or enabled:
+            if encoder is not None:
+                # The viewer needs a whole picture to start from again.
+                sink = encoder.get_static_pad("sink")
+                if sink is not None:
+                    sink.send_event(
+                        GstVideo.video_event_new_upstream_force_key_unit(
+                            Gst.CLOCK_TIME_NONE, True, 0
+                        )
+                    )
+            return
+        # Drop at the start of this viewer's own branch, so its scaling and
+        # conversion stop too, not only the encoder.
+        pad = _branch_entry_pad(encoder)
+        if pad is None:
+            return
+        probe_id = pad.add_probe(
+            Gst.PadProbeType.BUFFER | Gst.PadProbeType.BUFFER_LIST,
+            lambda *_: Gst.PadProbeReturn.DROP,
+        )
+        with self._video_lock:
+            self._video_probes[peer_id] = (pad, probe_id)
 
     def session_idle_seconds(self, session_id: str) -> Optional[float]:
         """Seconds since this session's client last showed a sign of life.

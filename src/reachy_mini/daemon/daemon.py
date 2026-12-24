@@ -14,7 +14,6 @@ from importlib.metadata import PackageNotFoundError, version
 from threading import Event, Thread
 from typing import TYPE_CHECKING, Any, Optional
 
-from reachy_mini.apps.sources import hf_auth
 from reachy_mini.daemon.commands import CommandServer
 from reachy_mini.daemon.robot_app_lock import RobotAppLock
 from reachy_mini.daemon.ws_server import WSServer
@@ -118,6 +117,19 @@ class Daemon:
         # the two managed app entry points.
         # See reachy_mini/daemon/robot_app_lock.py.
         self.robot_app_lock = RobotAppLock()
+        # Idle behaviours (off until switched on); started by the app's lifespan.
+        from reachy_mini.daemon.idle import IdleEngine
+        from reachy_mini.daemon.robot_app_lock import RobotAppLockState
+
+        self.idle = IdleEngine(
+            lambda: self.backend,
+            lambda: self.robot_app_lock.status().state == RobotAppLockState.FREE,
+            play_move=self._play_idle_move,
+        )
+        from reachy_mini.daemon.agenda import Agenda
+
+        self.agenda = Agenda(lambda: self.backend)
+        self._idle_libraries: dict[str, Any] = {}  # dataset -> RecordedMoves or None
 
         self._media_server: Optional["GstMediaServer"] = (
             None  # GstMediaServer when media is enabled
@@ -297,10 +309,30 @@ class Daemon:
         if not self._media_server:
             return
 
-        hf_token = hf_auth.get_hf_token()
-        if not hf_token:
-            self.logger.info("No HF token found, central signaling relay disabled")
+        from reachy_mini.utils.relay_config import CUSTOM, relay_settings, relay_token
+
+        relay_cfg = relay_settings()
+        if not relay_cfg.enabled:
+            self.logger.info(
+                "Remote access off: no relay (local WebRTC on port 8443 is unaffected)"
+            )
             return
+
+        hf_token = relay_token()
+        if not hf_token:
+            self.logger.info(
+                "No %s token, remote access relay disabled",
+                "relay" if relay_cfg.provider == CUSTOM else "HF",
+            )
+            return
+
+        if relay_cfg.provider == CUSTOM and relay_cfg.command_link:
+            try:
+                from reachy_mini.media.command_link import start_command_link
+
+                start_command_link(relay_cfg.url, hf_token, lambda: self.robot_name)
+            except Exception as e:  # noqa: BLE001 - the relay can still run
+                self.logger.warning(f"Failed to start the command link: {e}")
 
         try:
             from reachy_mini.media.central_signaling_relay import start_central_relay
@@ -315,6 +347,7 @@ class Daemon:
 
             self.logger.info("Starting central signaling relay...")
             relay = await start_central_relay(
+                central_uri=relay_cfg.url,
                 hf_token=hf_token,
                 robot_name=self.robot_name,
                 transport=transport,
@@ -341,6 +374,12 @@ class Daemon:
 
     async def _stop_central_signaling_relay(self) -> None:
         """Stop the central signaling relay."""
+        try:
+            from reachy_mini.media.command_link import stop_command_link
+
+            await asyncio.to_thread(stop_command_link)
+        except Exception as e:
+            self.logger.debug(f"Error stopping the command link: {e}")
         try:
             from reachy_mini.media.central_signaling_relay import stop_central_relay
 
@@ -417,6 +456,42 @@ class Daemon:
             notify_robot_name_change(new_name)
         except Exception as e:
             self.logger.warning(f"Failed to update relay robot name: {e}")
+
+    def _play_idle_move(self, rng: Any) -> Optional[str]:
+        """Play one idle move (a dance or another non-feeling move); blocks until it ends.
+
+        Runs on the idle thread. Uses the libraries already on the robot (offline mode
+        never downloads them).
+        """
+        from reachy_mini.daemon.idle import (
+            DANCES_DATASET,
+            EMOTIONS_DATASET,
+            idle_move_choices,
+        )
+        from reachy_mini.motion.recorded_move import RecordedMoves
+
+        backend = self.backend
+        if backend is None or backend.is_move_running:
+            return None
+        choices: list[tuple[Any, str]] = []
+        for dataset in (DANCES_DATASET, EMOTIONS_DATASET):
+            if dataset not in self._idle_libraries:
+                try:
+                    self._idle_libraries[dataset] = RecordedMoves(dataset)
+                except Exception as e:  # noqa: BLE001 - not on this robot: skip it
+                    self.logger.info("Idle moves: %s not available (%s)", dataset, e)
+                    self._idle_libraries[dataset] = None
+            library = self._idle_libraries[dataset]
+            if library is not None:
+                choices += [
+                    (library, n)
+                    for n in idle_move_choices(dataset, library.list_moves())
+                ]
+        if not choices:
+            return None
+        library, name = rng.choice(choices)
+        asyncio.run(backend.play_move(library.get(name), initial_goto_duration=1.0))
+        return str(name)
 
     async def start(
         self,
@@ -847,6 +922,11 @@ class Daemon:
         # deep inside `update_reachy_mini`.
         if not self.wireless_version:
             return "start_update is only supported on Reachy Mini Wireless"
+
+        from reachy_mini.utils.offline import OFFLINE_MESSAGE, offline_mode
+
+        if offline_mode():
+            return OFFLINE_MESSAGE
 
         # Local import: keeps the wireless-update dependency chain out of
         # the daemon module's import-time graph (matches routers/update.py).
