@@ -32,6 +32,7 @@ from reachy_mini.daemon.app.middleware import (
     MaxBodySizeMiddleware,
 )
 from reachy_mini.daemon.app.routers import (
+    agenda,
     apps,
     audio_config,
     camera,
@@ -155,6 +156,7 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
         # process.
         app.state.daemon.set_rpc_loop(asyncio.get_running_loop())
         app.state.daemon.idle.start()
+        app.state.daemon.agenda.start()
         dataset_updater_task: asyncio.Task[None] | None = None
 
         mdns = MdnsServiceRegistration(
@@ -349,6 +351,7 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
                 logger.exception(f"Error closing app manager: {e}")
 
             app.state.daemon.idle.stop()
+            app.state.daemon.agenda.stop()
 
             try:
                 logger.info("Shutting down daemon...")
@@ -403,6 +406,7 @@ def create_app(args: Args, health_check_event: asyncio.Event | None = None) -> F
     app.state.daemon.nfc_reader = app.state.nfc_reader
 
     router = APIRouter(prefix="/api")
+    router.include_router(agenda.router)
     router.include_router(apps.router)
     router.include_router(audio_config.router)
     router.include_router(camera.router)

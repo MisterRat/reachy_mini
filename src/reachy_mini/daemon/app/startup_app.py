@@ -302,7 +302,10 @@ async def watch_antennas_for_startup_app(
                 await asyncio.sleep(blocked_poll_interval_s)
                 continue
 
-            if not _startup_app_slot_is_free(app_manager, daemon):
+            agenda = getattr(daemon, "agenda", None)
+            if not _startup_app_slot_is_free(app_manager, daemon) or (
+                agenda is not None and agenda.busy_with_touch is True
+            ):  # a touch that stops an alarm starts no app
                 detector.reset()
                 await asyncio.sleep(blocked_poll_interval_s)
                 continue

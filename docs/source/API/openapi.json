@@ -6,6 +6,344 @@
     "description": "HTTP and WebSocket API exposed by the Reachy Mini daemon. Interactive Swagger docs are available at `/docs` when the daemon is running."
   },
   "paths": {
+    "/api/agenda": {
+      "get": {
+        "summary": "Get Agenda",
+        "description": "Return the timers, alarms, reminders and lists.",
+        "operationId": "get_agenda_api_agenda_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Agenda Api Agenda Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/items": {
+      "post": {
+        "summary": "Add Item",
+        "description": "Add a timer, an alarm or a reminder.",
+        "operationId": "add_item_api_agenda_items_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Add Item Api Agenda Items Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/items/{item_id}": {
+      "delete": {
+        "summary": "Remove Item",
+        "description": "Delete one, ringing or not.",
+        "operationId": "remove_item_api_agenda_items__item_id__delete",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Remove Item Api Agenda Items  Item Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/items/{item_id}/told": {
+      "post": {
+        "summary": "Told Item",
+        "description": "An app has spoken about a ringing or missed item.",
+        "operationId": "told_item_api_agenda_items__item_id__told_post",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Told Item Api Agenda Items  Item Id  Told Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/stop": {
+      "post": {
+        "summary": "Stop Ringing",
+        "description": "Stop everything that rings.",
+        "operationId": "stop_ringing_api_agenda_stop_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Stop Ringing Api Agenda Stop Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/snooze": {
+      "post": {
+        "summary": "Snooze",
+        "description": "Stop what rings, and ring again later.",
+        "operationId": "snooze_api_agenda_snooze_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Snooze"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Snooze Api Agenda Snooze Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/lists/add": {
+      "post": {
+        "summary": "List Add",
+        "description": "Add entries to a list (made if it isn't there).",
+        "operationId": "list_add_api_agenda_lists_add_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListEntries"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response List Add Api Agenda Lists Add Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/lists/remove": {
+      "post": {
+        "summary": "List Remove",
+        "description": "Take an entry off a list, or delete the whole list.",
+        "operationId": "list_remove_api_agenda_lists_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response List Remove Api Agenda Lists Remove Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/{what}": {
+      "delete": {
+        "summary": "Clear",
+        "description": "Delete all timers, alarms and reminders, or all lists.",
+        "operationId": "clear_api_agenda__what__delete",
+        "parameters": [
+          {
+            "name": "what",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "items",
+                "lists"
+              ],
+              "type": "string",
+              "title": "What"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Clear Api Agenda  What  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/apps/list-available/{source_kind}": {
       "get": {
         "summary": "List Available Apps",
@@ -4249,6 +4587,55 @@
         "title": "JobStatus",
         "description": "Enum for job status."
       },
+      "ListEntries": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "entries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "entries"
+        ],
+        "title": "ListEntries",
+        "description": "Entries to add to a list."
+      },
+      "ListEntry": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ListEntry",
+        "description": "One entry of a list, by id or by its words; none: the whole list."
+      },
       "Matrix4x4Pose": {
         "properties": {
           "m": {
@@ -4400,6 +4787,71 @@
         ],
         "title": "MujocoBackendStatus",
         "description": "Status of the Mujoco backend."
+      },
+      "NewItem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "timer",
+              "alarm",
+              "reminder"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "default": ""
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "tz": {
+            "type": "string",
+            "title": "Tz",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "NewItem",
+        "description": "A timer (seconds), or an alarm or reminder (seconds, or at + tz, with days to repeat)."
       },
       "NfcDump": {
         "properties": {
@@ -5050,6 +5502,18 @@
         "type": "object",
         "title": "RobotNameResponse",
         "description": "The robot's current display name (``null`` only if none is resolvable)."
+      },
+      "Snooze": {
+        "properties": {
+          "minutes": {
+            "type": "number",
+            "title": "Minutes",
+            "default": 10
+          }
+        },
+        "type": "object",
+        "title": "Snooze",
+        "description": "How long to wait before ringing again."
       },
       "SourceKind": {
         "type": "string",
