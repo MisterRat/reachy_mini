@@ -85,6 +85,20 @@ Defaults: off; breathing, looking around and antennas ticked, dances not; calm p
 start after 120 s, stop after 30 minutes. It idles only when the robot is awake and
 nothing else is moving it; any other command stops it at once.
 
+### Timers, alarms, reminders and lists
+
+The robot keeps them itself (`daemon/agenda.py`, `/api/agenda`), so they work with every app
+closed, without an AI server and without internet. Kept in `~/.config/reachy_mini/agenda.json`,
+readable only by the robot's user. Finished timers and one-time reminders are deleted.
+
+- Rings with its own chimes; stop with `POST /api/agenda/stop` or by **touching an antenna**
+  (that touch doesn't start the startup app). Snooze: `POST /api/agenda/snooze`.
+- Something due while the robot was off for more than 5 minutes doesn't ring late: it is listed
+  as `missed` until an app has told someone (`POST /api/agenda/items/<id>/told`), at most a week.
+- Repeating ones follow the time zone they were made in, daylight saving included.
+
+This is a convenience, not a safety or medicine alarm.
+
 ### Lighter on the robot
 
 - **Face following pace**: smooth (10 a second), balanced (5, the default) or light (2):

@@ -126,6 +126,9 @@ class Daemon:
             lambda: self.robot_app_lock.status().state == RobotAppLockState.FREE,
             play_move=self._play_idle_move,
         )
+        from reachy_mini.daemon.agenda import Agenda
+
+        self.agenda = Agenda(lambda: self.backend)
         self._idle_libraries: dict[str, Any] = {}  # dataset -> RecordedMoves or None
 
         self._media_server: Optional["GstMediaServer"] = (
