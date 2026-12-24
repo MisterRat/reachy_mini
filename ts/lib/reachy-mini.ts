@@ -11,6 +11,7 @@ import {
 
 import { createLogger } from './logger.js';
 import { degToRad, rpyToMatrix } from './math.js';
+import { LocalSignaling, isLocalSignalingUrl, withAccessToken } from './local-signaling.js';
 import { MessageReassembler } from './message-chunks.js';
 import { BroadcastTimeoutError, PendingReplies, SLOT_ROUNDTRIP_TIMEOUT_MS } from './pending-replies.js';
 import type { MotionCommand, ReplySlotKey, ReplySlotValues } from './pending-replies.js';
@@ -174,10 +175,32 @@ function robotIdentity(r: RobotInfo | undefined): string | null {
  */
 const WAKE_TRAJECTORY_BUDGET_MS = 5000;
 
+/**
+ * Wire payload for `play_recorded_move`, shared by the fire-and-forget and
+ * the awaited variant so the two can't drift apart.
+ */
+function recordedMoveCmd(
+    moveName: string,
+    { dataset, initialGotoDuration }: { dataset?: string; initialGotoDuration?: number },
+): { type: string } & Record<string, unknown> {
+    return {
+        type: 'play_recorded_move',
+        move_name: moveName,
+        ...(dataset ? { dataset_name: dataset } : {}),
+        ...(initialGotoDuration && initialGotoDuration > 0
+            ? { initial_goto_duration: initialGotoDuration }
+            : {}),
+    };
+}
+
 export class ReachyMini extends EventTarget implements ReachyMiniInstance {
 
     // ─── Config ──────────────────────────────────────────────────────────
-    private readonly _signalingUrl: string;
+    private _signalingUrl: string;
+    /** `ws://`/`wss://` signaling URL: talk to the robot's own signalling server, no cloud. */
+    private readonly _local: boolean;
+    private readonly _iceServers: RTCIceServer[];
+    private _localSignaling: LocalSignaling | null = null;
     private readonly _clientId: string | null;
     private readonly _appName: string;
     private readonly _client: string;
@@ -286,6 +309,13 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
     constructor(options: ReachyMiniOptions = {}) {
         super();
         this._signalingUrl = options.signalingUrl || 'https://pollen-robotics-reachy-mini-central.hf.space';
+        this._local = isLocalSignalingUrl(this._signalingUrl);
+        if (this._local && options.token) {
+            this._signalingUrl = withAccessToken(this._signalingUrl, options.token);
+        }
+        // Local mode stays on the LAN: host candidates only, no public STUN.
+        this._iceServers = options.iceServers
+            ?? (this._local ? [] : [{ urls: 'stun:stun.l.google.com:19302' }]);
         // `enableMicrophone` is intentionally NOT stored: the SDK no longer
         // calls getUserMedia (see startSession). Apps that still pass it for
         // backward compatibility have their value silently ignored — matches
@@ -330,7 +360,10 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
     get robots(): RobotInfo[] { return this._robots; }
     get robotState(): RobotState { return this._robotState; }
     get username(): string | null { return this._username; }
-    get isAuthenticated(): boolean { return !!this._token; }
+    get isAuthenticated(): boolean { return this._local || !!this._token; }
+
+    /** True when connected straight to the robot's own signalling server (no cloud, no login). */
+    get isLocal(): boolean { return this._local; }
     get micSupported(): boolean { return this._micSupported; }
     get micMuted(): boolean { return this._micMuted; }
     get audioMuted(): boolean { return this._audioMuted; }
@@ -462,7 +495,7 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
     async connect(token?: string): Promise<void> {
         if (this._state !== 'disconnected') throw new Error('Already connected');
         if (token) this._token = token;
-        if (!this._token) throw new Error('No token — call authenticate() first or pass a token');
+        if (!this._local && !this._token) throw new Error('No token — call authenticate() first or pass a token');
         return this._openSignaling();
     }
 
@@ -491,6 +524,7 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
     }
 
     private async _openSignalingOnce(): Promise<void> {
+        if (this._local) return this._openLocalSignalingOnce();
         this._sseAbortController = new AbortController();
         this._signalingOpeningController = this._sseAbortController;
         const openController = this._sseAbortController;
@@ -631,6 +665,71 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
         });
     }
 
+    /**
+     * Local-mode counterpart of the SSE open: one WebSocket to the robot's
+     * own signalling server (`ws://<robot>:8443`). Same lifecycle and events
+     * as the central path: `connected` on welcome, background reconnect while
+     * a session keeps streaming, `disconnected` otherwise.
+     */
+    private async _openLocalSignalingOnce(): Promise<void> {
+        const controller = new AbortController();
+        this._sseAbortController = controller;
+        this._signalingOpeningController = controller;
+        const sig = new LocalSignaling(
+            this._signalingUrl,
+            (msg) => { void this._handleSignalingMessage(msg as SignalingMessage); },
+            () => {
+                if (this._localSignaling !== sig) return;
+                this._localSignaling = null;
+                if (this._sseAbortController === controller) this._sseAbortController = null;
+                if (this._state === 'streaming') {
+                    // A live session is peer-to-peer: keep it, reconnect signaling.
+                    if (!this._signalingDown) {
+                        this._signalingDown = true;
+                        log.warn('local signaling lost while streaming; keeping the session');
+                        this._emit('signalingLost', { reason: 'WebSocket closed' });
+                    }
+                    this._scheduleSignalingRetry();
+                } else if (this._state !== 'disconnected') {
+                    this._state = 'disconnected';
+                    this._emit('disconnected', { reason: 'WebSocket closed' });
+                }
+            },
+        );
+        controller.signal.addEventListener('abort', () => sig.close(), { once: true });
+        const previous = this._localSignaling;
+        this._localSignaling = sig;
+        if (previous && previous !== sig) previous.close();
+
+        let peerId: string;
+        try {
+            peerId = await sig.open(SIGNALING_WELCOME_TIMEOUT_MS, controller.signal);
+        } catch (e) {
+            if (this._localSignaling === sig) this._localSignaling = null;
+            if (this._sseAbortController === controller) this._sseAbortController = null;
+            throw e;
+        }
+        const restoring = this._state !== 'disconnected';
+        if (!restoring) this._state = 'connected';
+        this._signalingDown = false;
+        this._signalingRetryAttempt = 0;
+        await this._sendToServer({
+            type: 'setPeerStatus',
+            roles: ['listener'],
+            meta: { name: this._appName },
+        });
+        // Central pushes the robot list on its own; the local server only
+        // answers a request. Fetch it before reporting `connected` so
+        // autoConnect() sees the robot right away.
+        await this._sendToServer({ type: 'list' });
+        if (restoring) {
+            log.info('local signaling restored while streaming');
+            this._emit('signalingRestored', { peerId });
+        } else {
+            this._emit('connected', { peerId });
+        }
+    }
+
     async autoConnect(options: AutoConnectOptions = {}): Promise<AutoConnectResult> {
         const {
             token,
@@ -656,7 +755,7 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
         try {
             if (token) {
                 this._token = token;
-            } else if (!this._token) {
+            } else if (!this._token && !this._local) {
                 const ok = await this.authenticate();
                 if (!ok) {
                     throw new Error('Not authenticated — call login() or pass a token');
@@ -712,6 +811,17 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
     private async _fetchOwnedRobots(
         { filterBusy = true }: { filterBusy?: boolean } = {},
     ): Promise<AutoConnectRobotChoice[]> {
+        if (this._local) {
+            // The robot's signalling server lists its producers directly.
+            return (this._robots || []).map((r) => ({
+                id: r.id,
+                name: r.meta?.name ?? null,
+                busy: false,
+                activeApp: null,
+                meta: (r.meta ?? {}) as Record<string, unknown>,
+                lastSeenAgeSeconds: null,
+            }));
+        }
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), CENTRAL_REQUEST_TIMEOUT_MS);
         try {
@@ -851,7 +961,7 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
         }
 
         this._pc = new RTCPeerConnection({
-            iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] satisfies RTCIceServer[],
+            iceServers: this._iceServers,
         });
 
         // Scope `networkOnline` / `networkOffline` / `networkChange`
@@ -1133,7 +1243,6 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
 
     disconnect(): void {
         this._supervisor.cancelRedial();
-        if (this._sseAbortController) { this._sseAbortController.abort(); this._sseAbortController = null; }
         this._logSubscribers.clear();
         this._updateProgressSubscribers.clear();
 
@@ -1141,9 +1250,13 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
         this._clearSignalingRetry();
         this._signalingDown = false;
         const sessionId = this._closeTransport(new Error('Disconnected'));
-        if (sessionId && this._token) {
+        if (sessionId && (this._token || this._local)) {
+            // Sent before the signaling stream closes (local mode sends it on
+            // that very socket).
             void this._sendToServer({ type: 'endSession', sessionId, reason: 'client_disconnect' });
         }
+        if (this._sseAbortController) { this._sseAbortController.abort(); this._sseAbortController = null; }
+        if (this._localSignaling) { this._localSignaling.close(); this._localSignaling = null; }
 
         this._robots = [];
         this._state = 'disconnected';
@@ -1225,7 +1338,7 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
         // while it still tracks the dead one, and only endSession (or its
         // own consent-freshness timeout, ~30 s) clears it. Fire and
         // forget — _sendToServer never throws.
-        if (sessionId && this._token) {
+        if (sessionId && (this._token || this._local)) {
             void this._sendToServer({ type: 'endSession', sessionId, reason: 'client_redial' });
         }
         if (this._state === 'streaming') this._state = 'connected';
@@ -1444,19 +1557,50 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
 
     playRecordedMove(
         moveName: string,
-        {
-            dataset,
-            initialGotoDuration,
-        }: { dataset?: string; initialGotoDuration?: number } = {},
+        opts: { dataset?: string; initialGotoDuration?: number } = {},
     ): boolean {
-        return this._sendCommand({
-            type: 'play_recorded_move',
-            move_name: moveName,
-            ...(dataset ? { dataset_name: dataset } : {}),
-            ...(initialGotoDuration && initialGotoDuration > 0
-                ? { initial_goto_duration: initialGotoDuration }
-                : {}),
-        });
+        return this._sendCommand(recordedMoveCmd(moveName, opts));
+    }
+
+    /**
+     * Like `playRecordedMove()`, but resolves once the daemon acks the
+     * dispatch: `true` when the move was loaded and handed to the player,
+     * `false` when the daemon could not load it (unknown name, missing
+     * dataset) or another move is already running, `null` on the fail-open
+     * timeout. Rejects when the data channel isn't open. Call `stopMove()`
+     * first when a new move must win.
+     *
+     * Use this over the fire-and-forget variant whenever the dataset may be
+     * cold: the daemon loads the move *before* acking, downloading the
+     * dataset on the spot if it isn't cached, so the ack is the only honest
+     * "it got that far" signal. Watching `is_move_running` with a short
+     * deadline instead makes a slow download look like a missing move.
+     *
+     * Hence the generous default timeout: it has to cover a multi-MB
+     * download on the robot's Wi-Fi, not just a data-channel round trip.
+     * Warm the cache with `preloadDatasetAndWait()` first if you'd rather
+     * surface the download as its own step.
+     *
+     * `true` does *not* mean the move ran to completion. There is no
+     * end-of-playback broadcast for recorded moves (unlike `playMove()`),
+     * so a caller that needs the end still watches `is_move_running` fall,
+     * from this ack rather than from its own call, which is the point.
+     */
+    playRecordedMoveAndWait(
+        moveName: string,
+        opts: { dataset?: string; initialGotoDuration?: number; timeoutMs?: number } = {},
+    ): Promise<boolean | null> {
+        // Match on the echoed fields so concurrent calls can't swap acks.
+        // Older daemons omit `dataset_name`, and `move_name` on error acks:
+        // a missing field matches anything, or those errors would time out.
+        return this.request(recordedMoveCmd(moveName, opts), {
+            timeoutMs: opts.timeoutMs ?? 120000,
+            match: (m) =>
+                m.command === 'play_recorded_move' &&
+                (m.dataset_name === undefined || m.dataset_name === (opts.dataset || null)) &&
+                (m.move_name === moveName ||
+                    (m.status === 'error' && m.move_name === undefined)),
+        }).then((reply) => (reply == null ? null : reply.status === 'ok'));
     }
 
     /**
@@ -1507,6 +1651,16 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
 
     clearIncomingAudio(): boolean {
         return this._sendCommand({ type: 'clear_incoming_audio' });
+    }
+
+    /**
+     * Ask the robot to send this session video or not. A viewer that doesn't
+     * show the camera turns it off so the robot doesn't encode a stream nobody
+     * watches (saves its CPU); turning it on again resumes the picture.
+     * Robots without this (older software) ignore it.
+     */
+    setVideo(enabled: boolean): boolean {
+        return this._sendCommand({ type: 'set_video', enabled: !!enabled });
     }
 
     startHeadTracking(weight = 1.0): boolean {
@@ -2208,6 +2362,9 @@ export class ReachyMini extends EventTarget implements ReachyMiniInstance {
     private async _sendToServer(
         message: Record<string, unknown>,
     ): Promise<SignalingMessage | null> {
+        if (this._local) {
+            return this._localSignaling ? this._localSignaling.send(message) : null;
+        }
         if (!this._token) throw new Error('No token — authenticate() first');
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), CENTRAL_REQUEST_TIMEOUT_MS);

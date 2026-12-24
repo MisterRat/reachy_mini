@@ -72,6 +72,7 @@ from reachy_mini.io.protocol import (
     SetTargetCmd,
     SetTelemetryCmd,
     SetTorqueCmd,
+    SetVideoCmd,
     SetVolumeCmd,
     SetWobblingCmd,
     StartRecordingCmd,
@@ -257,6 +258,17 @@ class CommandServer:
                     )
                 )
             send_response({"status": "ok", "command": "set_speech_offsets"})
+
+        elif isinstance(cmd, SetVideoCmd):
+            # The media server answers this on the viewer's data channel; here
+            # there is no viewer to send video to (or not).
+            send_response(
+                {
+                    "status": "error",
+                    "command": "set_video",
+                    "error": "set_video only works on a camera connection's data channel",
+                }
+            )
 
         elif isinstance(cmd, SetWobblingCmd):
             if self.backend._media_server is not None:
@@ -1211,6 +1223,13 @@ class CommandServer:
         )
 
         dataset = cmd.dataset_name or DEFAULT_EMOTIONS_DATASET
+        # Every ack echoes the request as sent (dataset_name may be None), so
+        # a client with several moves in flight can match its own.
+        echo = {
+            "command": "play_recorded_move",
+            "move_name": cmd.move_name,
+            "dataset_name": cmd.dataset_name,
+        }
         try:
             # A cold cache downloads the dataset: keep it off the event loop.
             move = await asyncio.to_thread(
@@ -1223,35 +1242,17 @@ class CommandServer:
                 f"play_recorded_move: {cmd.move_name!r} from {dataset!r} "
                 f"failed to load: {e}"
             )
-            send_response(
-                {
-                    "command": "play_recorded_move",
-                    "status": "error",
-                    "error": str(e),
-                }
-            )
+            send_response({**echo, "status": "error", "error": str(e)})
             return
 
         if self.backend.is_move_running:
-            send_response(
-                {
-                    "command": "play_recorded_move",
-                    "status": "error",
-                    "error": MOVE_BUSY_ERROR,
-                }
-            )
+            send_response({**echo, "status": "error", "error": MOVE_BUSY_ERROR})
             return
 
         from reachy_mini.daemon.telemetry import telemetry
 
         telemetry.note_move(dataset, cmd.move_name)
-        send_response(
-            {
-                "command": "play_recorded_move",
-                "status": "ok",
-                "move_name": cmd.move_name,
-            }
-        )
+        send_response({**echo, "status": "ok"})
         try:
             await self.backend.play_move(
                 move, initial_goto_duration=cmd.initial_goto_duration

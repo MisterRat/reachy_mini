@@ -8,6 +8,7 @@ from pathlib import Path
 
 import aiohttp
 
+from reachy_mini.utils.offline import offline_mode
 from reachy_mini.utils.proxy import proxy_for
 
 from .. import AppInfo
@@ -147,6 +148,8 @@ async def get_space_latest_sha(
         Tuple of (sha, lastModified) or None if request fails.
 
     """
+    if offline_mode():
+        return None
     url = f"{HF_SPACES_API_URL}/{space_id}"
     headers = {}
     if token:
