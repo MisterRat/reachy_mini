@@ -11,13 +11,15 @@ Client->Server command types:
     get_robot_name, set_robot_name, delete_hf_token, get_telemetry, set_telemetry,
     client_hello,
     subscribe_logs, unsubscribe_logs, subscribe_pose, unsubscribe_pose,
+    subscribe_imu, unsubscribe_imu,
     restart_daemon, start_update,
     upload_move_start, upload_move_chunk, upload_move_finish,
     upload_audio_start, upload_audio_chunk, upload_audio_finish,
     play_uploaded_move, cancel_move, stop_move,
     play_uploaded_audio, cancel_audio, clear_incoming_audio,
     apply_audio_config, read_audio_parameter,
-    set_speech_offsets, set_wobbling, set_head_tracking, get_tracked_face
+    set_speech_offsets, set_wobbling, set_head_tracking, get_tracked_face,
+    set_video (handled by the media server for the viewer that sends it)
 
 Server->Client message types:
     welcome (pushed once when the data channel opens),
@@ -497,6 +499,17 @@ class SetWobblingCmd(BaseModel):
     enabled: bool
 
 
+class SetVideoCmd(BaseModel):
+    """Send this viewer camera video or not (frames are dropped before its encoder).
+
+    Handled by the media server on the data channel it arrives on; it never
+    reaches the daemon's command handler.
+    """
+
+    type: Literal["set_video"] = "set_video"
+    enabled: bool
+
+
 class SetHeadTrackingCmd(BaseModel):
     """Enable or disable daemon-side visual head tracking."""
 
@@ -558,6 +571,23 @@ class UnsubscribePoseCmd(BaseModel):
     """Stop the calling peer's pose stream. No-op if not subscribed."""
 
     type: Literal["unsubscribe_pose"] = "unsubscribe_pose"
+
+
+class SubscribeImuCmd(BaseModel):
+    """Resume the 50 Hz ``imu_data`` push on this ``/ws/sdk`` connection.
+
+    A ``/ws/sdk`` client gets ``imu_data`` by default (older SDKs rely on
+    it). The Python SDK sends ``unsubscribe_imu`` on connect and this on its
+    first ``mini.imu`` read. Idempotent. Ignored on the data channel.
+    """
+
+    type: Literal["subscribe_imu"] = "subscribe_imu"
+
+
+class UnsubscribeImuCmd(BaseModel):
+    """Stop the ``imu_data`` push on this ``/ws/sdk`` connection."""
+
+    type: Literal["unsubscribe_imu"] = "unsubscribe_imu"
 
 
 # XVF3800 audio-board configuration over the DataChannel.
@@ -976,6 +1006,7 @@ AnyCommand = Annotated[
     | AppendRecordCmd
     | SetSpeechOffsetsCmd
     | SetWobblingCmd
+    | SetVideoCmd
     | SetHeadTrackingCmd
     | GetTrackedFaceCmd
     | SetVolumeCmd
@@ -994,6 +1025,8 @@ AnyCommand = Annotated[
     | UnsubscribeLogsCmd
     | SubscribePoseCmd
     | UnsubscribePoseCmd
+    | SubscribeImuCmd
+    | UnsubscribeImuCmd
     | RestartDaemonCmd
     | StartUpdateCmd
     | UploadMoveStartCmd
