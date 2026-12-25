@@ -66,7 +66,7 @@ jobs:
         run: uv run python fork/ci/daemon_check.py --out fork-ci-output
       - name: Keep the daemon log and network trace
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: simulated-robot-${{ github.run_id }}-${{ github.run_attempt }}
           path: fork-ci-output/

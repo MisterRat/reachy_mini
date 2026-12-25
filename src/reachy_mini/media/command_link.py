@@ -40,6 +40,8 @@ logger = logging.getLogger(__name__)
 
 CHUNK = 256 * 1024
 PING_INTERVAL_S = 25.0
+# No sign of life from the relay for this long: the line is dead, whatever the system still thinks.
+SILENCE_S = 2.5 * PING_INTERVAL_S
 REQUEST_TIMEOUT_S = 25.0
 MAX_BACKOFF_S = 30.0
 HOP_BY_HOP = frozenset({
@@ -155,14 +157,23 @@ class CommandLink:
         partial: dict[int, tuple[dict[str, Any], list[bytes]]] = {}
         tasks: set[asyncio.Task[None]] = set()
 
+        loop = asyncio.get_running_loop()
+        heard = loop.time()
+
         async def pinger() -> None:
             while True:
                 await asyncio.sleep(PING_INTERVAL_S)
+                if loop.time() - heard > SILENCE_S:
+                    # The network went away without a word (Wi-Fi, router): connect anew.
+                    logger.warning("[Command link] the relay stopped answering; reconnecting")
+                    ws.transport.abort()  # no goodbye: nobody would answer it
+                    return
                 await ws.send("ping")  # the relay answers "pong" without waking up
 
         ping_task = asyncio.create_task(pinger())
         try:
             async for raw in ws:
+                heard = loop.time()
                 if self._stop.is_set():
                     break
                 if not isinstance(raw, str) or raw == "pong":
