@@ -301,6 +301,8 @@ class AppManager:
                 app_env.pop(key, None)
 
             self.logger.getChild("runner").info(f"Starting app {app_name}")
+            # The app's process belongs to this event loop: stopping it must happen here too.
+            self._app_loop = asyncio.get_running_loop()
             process = await asyncio.create_subprocess_exec(
                 str(python_path),
                 "-u",  # Unbuffered stdout/stderr for real-time logging
@@ -421,8 +423,27 @@ class AppManager:
 
         return self.current_app.status
 
+    async def _on_app_loop(self, coro: Any) -> Any:
+        """Run *coro* on the event loop that started the app.
+
+        The web API, the data-channel relay and the startup-app runner each have
+        their own loop; awaiting the app's process from another one fails
+        ("attached to a different loop").
+        """
+        owner = getattr(self, "_app_loop", None)
+        if owner is None or owner is asyncio.get_running_loop() or not owner.is_running():
+            return await coro
+        return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(coro, owner))
+
     async def stop_current_app(self, timeout: float | None = 20.0) -> None:
         """Stop the current app subprocess."""
+        owner = getattr(self, "_app_loop", None)
+        if owner is not None and owner is not asyncio.get_running_loop() and owner.is_running():
+            await self._on_app_loop(self._stop_current_app(timeout))
+            return
+        await self._stop_current_app(timeout)
+
+    async def _stop_current_app(self, timeout: float | None = 20.0) -> None:
         if self.current_app is None or self.current_app.status.state in (
             AppState.DONE,
             AppState.STOPPING,

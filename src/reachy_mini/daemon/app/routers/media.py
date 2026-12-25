@@ -12,11 +12,18 @@ import asyncio
 import os
 import tempfile
 from pathlib import Path
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from ....media.gstreamer_utils import is_valid_audio_file
+from ....motion.wobbling_setting import load_wobbling, save_wobbling
+from ....vision.face_tracking import (
+    TRACKING_RATES,
+    load_tracking_rate,
+    save_tracking_rate,
+)
 from ...backend.abstract import NO_SUCH_SOUND
 from ...daemon import Daemon
 from ..dependencies import get_daemon
@@ -146,6 +153,32 @@ async def clear_incoming_audio(
     return {"status": "ok"}
 
 
+class WobblingRequest(BaseModel):
+    """Whether the head moves along with what the robot says and plays."""
+
+    enabled: bool
+
+
+@router.get("/wobbling")
+async def get_wobbling() -> dict[str, bool]:
+    """Return whether the head moves along with speech and sounds (the saved choice; apps follow it)."""
+    return {"enabled": load_wobbling()}
+
+
+@router.post("/wobbling")
+async def set_wobbling(
+    body: WobblingRequest,
+    daemon: Daemon = Depends(get_daemon),
+) -> dict[str, bool]:
+    """Change and save whether the head moves along with speech and sounds."""
+    backend = daemon.backend
+    if backend is not None:
+        backend.set_wobbling(body.enabled)
+    else:
+        save_wobbling(body.enabled)
+    return {"enabled": body.enabled}
+
+
 @router.post("/wobbling/enable")
 async def enable_wobbling(
     daemon: Daemon = Depends(get_daemon),
@@ -192,6 +225,32 @@ async def enable_tracking(
     weight = body.weight if body is not None else 1.0
     enabled = backend.enable_head_tracking(weight=weight)
     return {"status": "ok" if enabled else "unavailable", "enabled": enabled}
+
+
+class TrackingRateRequest(BaseModel):
+    """How closely the head follows faces: more checks a second cost the robot more CPU."""
+
+    rate: Literal["smooth", "balanced", "light"]
+
+
+@router.get("/tracking/rate")
+async def get_tracking_rate() -> dict[str, Any]:
+    """Return how closely the head follows faces, and the choices (checks per second)."""
+    return {"rate": load_tracking_rate(), "choices": TRACKING_RATES}
+
+
+@router.post("/tracking/rate")
+async def set_tracking_rate(
+    body: TrackingRateRequest,
+    daemon: Daemon = Depends(get_daemon),
+) -> dict[str, Any]:
+    """Change and save how closely the head follows faces (smooth 10/s, balanced 5/s, light 2/s)."""
+    backend = daemon.backend
+    if backend is not None:
+        backend.set_tracking_rate(body.rate)
+    else:
+        save_tracking_rate(body.rate)
+    return {"rate": body.rate, "choices": TRACKING_RATES}
 
 
 @router.post("/tracking/disable")

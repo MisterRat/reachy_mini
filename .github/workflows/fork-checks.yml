@@ -1,0 +1,98 @@
+# Fork checks: the promises this fork makes, checked on every pull request,
+# every push to main, and every fork release (see fork/README.md).
+#
+# - Outside addresses: Pollen's code may not start talking to a new server
+#   without someone reviewing it (fork/ci/outside_addresses.txt).
+# - Simulated robot: access token, moves, idle behaviours, and a phone-home
+#   guard that records every network call the daemon makes for 90 s in
+#   offline mode (fork/ci/daemon_check.py).
+# - Unit tests: Pollen's own test suite plus the fork's. On pull requests
+#   Pollen's pytest.yml already runs them, so this job skips them there.
+name: Fork checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Branch, tag or commit to check
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-checks-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  addresses:
+    name: Outside addresses
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Every outside address in the code is known and explained
+        run: python3 fork/ci/outside_addresses.py
+
+  simulator:
+    name: Simulated robot + phone-home guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ inputs.ref }}
+          lfs: true
+      - name: Install system dependencies
+        uses: ./.github/actions/install-system-deps
+      - name: Install strace (records the daemon's network calls)
+        run: sudo apt-get install -y -q strace
+      - name: Install uv
+        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b  # v8.1.0
+        with:
+          version: ">=0.13.4"
+          python-version: 3.12
+          enable-cache: true
+      - name: Install the project
+        run: uv sync --frozen --group dev
+      - name: Run the simulated robot and check it
+        run: uv run python fork/ci/daemon_check.py --out fork-ci-output
+      - name: Keep the daemon log and network trace
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: simulated-robot-${{ github.run_id }}-${{ github.run_attempt }}
+          path: fork-ci-output/
+          retention-days: 7
+
+  unit-tests:
+    name: Unit tests
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ inputs.ref }}
+          lfs: true
+      - name: Install system dependencies
+        uses: ./.github/actions/install-system-deps
+      - name: Install uv
+        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b  # v8.1.0
+        with:
+          version: ">=0.13.4"
+          python-version: 3.12
+          enable-cache: true
+      - name: Install the project
+        run: uv sync --frozen --all-extras --group dev
+      - name: Run tests
+        run: uv run pytest -vv -m 'not audio and not video and not wireless and not webrtc' --tb=short
+        env:
+          MUJOCO_GL: disable
