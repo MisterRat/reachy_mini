@@ -2088,6 +2088,70 @@
         }
       }
     },
+    "/api/media/wobbling": {
+      "get": {
+        "summary": "Get Wobbling",
+        "description": "Return whether the head moves along with speech and sounds (the saved choice; apps follow it).",
+        "operationId": "get_wobbling_api_media_wobbling_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "type": "object",
+                  "title": "Response Get Wobbling Api Media Wobbling Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Set Wobbling",
+        "description": "Change and save whether the head moves along with speech and sounds.",
+        "operationId": "set_wobbling_api_media_wobbling_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WobblingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "type": "object",
+                  "title": "Response Set Wobbling Api Media Wobbling Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/media/wobbling/enable": {
       "post": {
         "summary": "Enable Wobbling",
@@ -5745,6 +5809,20 @@
         ],
         "title": "VolumeResponse",
         "description": "Response model for volume operations."
+      },
+      "WobblingRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "WobblingRequest",
+        "description": "Whether the head moves along with what the robot says and plays."
       },
       "XYZRPYPose": {
         "properties": {
