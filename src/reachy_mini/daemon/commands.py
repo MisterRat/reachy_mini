@@ -1514,6 +1514,7 @@ class CommandServer:
 
         """
         self.backend._media_server = media_server
+        self.backend.apply_saved_wobbling()
 
         _loop = asyncio.new_event_loop()
         threading.Thread(target=_loop.run_forever, daemon=True).start()

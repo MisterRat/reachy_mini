@@ -46,6 +46,7 @@ if typing.TYPE_CHECKING:
 from reachy_mini.media.audio_doa import AudioDoA
 from reachy_mini.motion.goto import GotoMove
 from reachy_mini.motion.move import Move
+from reachy_mini.motion.wobbling_setting import load_wobbling, save_wobbling
 from reachy_mini.utils import create_head_pose
 from reachy_mini.utils.constants import URDF_ROOT_PATH
 from reachy_mini.utils.interpolation import (
@@ -584,6 +585,21 @@ class Backend:
                 self.clear_tracking_aim()
             self._tracking_enabled = True
         return True
+
+    def set_wobbling(self, enabled: bool) -> None:
+        """Change and save whether the head moves along with speech and sounds."""
+        save_wobbling(enabled)
+        if enabled:
+            self.apply_saved_wobbling()
+        else:
+            if self._media_server is not None:
+                self._media_server.disable_wobbling()
+            self.set_speech_offsets((0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+
+    def apply_saved_wobbling(self) -> None:
+        """Move the head along with sounds again, if that was chosen (a scripted move switches it off)."""
+        if self._media_server is not None and load_wobbling():
+            self._media_server.enable_wobbling(self.set_speech_offsets)
 
     def set_tracking_rate(self, rate: str) -> None:
         """Change and save how closely the head follows faces (see face_tracking.TRACKING_RATES)."""
@@ -1203,6 +1219,7 @@ class Backend:
         await asyncio.sleep(0.1)
 
         if not force and self.is_awake_at_init_pose():
+            self.apply_saved_wobbling()
             if self._on_wake_up_callback is not None:
                 self._on_wake_up_callback()
             return
@@ -1229,6 +1246,7 @@ class Backend:
             # Go back to the initial position
             await self.goto_target(self.INIT_HEAD_POSE, duration=0.2)
 
+        self.apply_saved_wobbling()
         # Outside the guard: the callback may start an app that moves at once.
         if self._on_wake_up_callback is not None:
             self._on_wake_up_callback()
@@ -1321,6 +1339,7 @@ class Backend:
             # one, and capped so a fully drooped head doesn't crawl back up.
             duration=float(np.clip(magic_distance * 20 / 1000, 0.3, 1.5)),
         )
+        self.apply_saved_wobbling()
 
     async def reset_to_sleep(self) -> None:
         """Put the robot to sleep from ANY motor state the last app left behind.

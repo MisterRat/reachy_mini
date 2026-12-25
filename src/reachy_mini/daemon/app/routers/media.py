@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from ....media.gstreamer_utils import is_valid_audio_file
+from ....motion.wobbling_setting import load_wobbling, save_wobbling
 from ....vision.face_tracking import (
     TRACKING_RATES,
     load_tracking_rate,
@@ -150,6 +151,32 @@ async def clear_incoming_audio(
 
     backend.clear_incoming_audio()
     return {"status": "ok"}
+
+
+class WobblingRequest(BaseModel):
+    """Whether the head moves along with what the robot says and plays."""
+
+    enabled: bool
+
+
+@router.get("/wobbling")
+async def get_wobbling() -> dict[str, bool]:
+    """Return whether the head moves along with speech and sounds (the saved choice; apps follow it)."""
+    return {"enabled": load_wobbling()}
+
+
+@router.post("/wobbling")
+async def set_wobbling(
+    body: WobblingRequest,
+    daemon: Daemon = Depends(get_daemon),
+) -> dict[str, bool]:
+    """Change and save whether the head moves along with speech and sounds."""
+    backend = daemon.backend
+    if backend is not None:
+        backend.set_wobbling(body.enabled)
+    else:
+        save_wobbling(body.enabled)
+    return {"enabled": body.enabled}
 
 
 @router.post("/wobbling/enable")
