@@ -72,6 +72,18 @@ def conflicted_files() -> list[str]:
     return [f for f in git("diff", "--name-only", "--diff-filter=U", check=False).splitlines() if f]
 
 
+def only_the_lock(side: str) -> bool:
+    """When uv.lock is the only conflict, take Pollen's (*side*: "ours" or "theirs") and return True.
+
+    The fork needs no packages of its own: it only moves some of Pollen's to safer versions now and then.
+    """
+    if conflicted_files() != ["uv.lock"]:
+        return False
+    git("checkout", f"--{side}", "--", "uv.lock")
+    git("add", "uv.lock")
+    return True
+
+
 def report_conflicts(files: list[str], theirs: str, ours: str, what: str) -> None:
     """Explain a conflict: which files, and which of Pollen's commits touched them."""
     base = git("merge-base", ours, theirs, check=False)
@@ -98,7 +110,9 @@ def merge_main() -> int:
     done = subprocess.run(["git", "merge", "--no-ff", "--no-edit", "-m",
                            f"Merge Pollen's main ({len(new)} commits)", theirs],
                           capture_output=True, text=True)
-    if done.returncode != 0:
+    if done.returncode != 0 and only_the_lock("theirs"):
+        git("commit", "-q", "--no-edit")
+    elif done.returncode != 0:
         files = conflicted_files()
         git("merge", "--abort", check=False)
         if not files:
@@ -167,7 +181,7 @@ def release(tag: str) -> int:
         patch = fh.name
     files = git("diff", "--name-only", base, FORK_MAIN).splitlines()
     done = subprocess.run(["git", "apply", "--3way", "--index", patch], capture_output=True, text=True)
-    if done.returncode != 0:
+    if done.returncode != 0 and not only_the_lock("ours"):
         bad = conflicted_files() or [line.split(": ")[1].split(":")[0] for line in done.stderr.splitlines()
                                      if line.startswith("error: patch failed")]
         git("reset", "--hard", "-q", "HEAD", check=False)

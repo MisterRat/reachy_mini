@@ -133,3 +133,40 @@ def test_full_link_against_a_fake_relay(monkeypatch, local_api):
 
     run(go())
     assert [s["path"] for s in seen] == ["/api/upload", "/api/big"]
+
+
+def test_a_silent_line_is_noticed(monkeypatch):
+    """The network goes away without a word: the link gives up on it and connects again."""
+    monkeypatch.setattr(cl, "PING_INTERVAL_S", 0.1)
+    monkeypatch.setattr(cl, "SILENCE_S", 0.25)
+
+    async def go():
+        connections = []
+        answering = [True]
+
+        async def relay(ws):
+            connections.append(ws)
+            mine = len(connections)
+            async for message in ws:
+                if message == "ping" and (mine > 1 or answering[0]):
+                    await ws.send("pong")
+
+        async with serve(relay, "127.0.0.1", 0) as server:
+            port = server.sockets[0].getsockname()[1]
+            link = cl.CommandLink(f"http://127.0.0.1:{port}", "relay", "bot")
+            link.start()
+            try:
+                await asyncio.sleep(1.0)
+                assert len(connections) == 1 and link.connected.is_set()  # answered: it stays
+                answering[0] = False
+                for _ in range(50):
+                    await asyncio.sleep(0.1)
+                    if len(connections) > 1 and link.connected.is_set():
+                        break
+                assert len(connections) == 2 and link.connected.is_set()
+                await asyncio.sleep(0.6)
+                assert len(connections) == 2
+            finally:
+                await asyncio.to_thread(link.stop)
+
+    run(go())
