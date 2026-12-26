@@ -91,8 +91,8 @@ The robot keeps them itself (`daemon/agenda.py`, `/api/agenda`), so they work wi
 closed, without an AI server and without internet. Kept in `~/.config/reachy_mini/agenda.json`,
 readable only by the robot's user. Finished timers and one-time reminders are deleted.
 
-- Rings with its own chimes; stop with `POST /api/agenda/stop` or by **touching an antenna**
-  (that touch doesn't start the startup app). Snooze: `POST /api/agenda/snooze`.
+- Rings with its own chimes; stop with `POST /api/agenda/stop` or by **pushing an antenna** to the side
+  (that push doesn't start the startup app). Snooze: `POST /api/agenda/snooze`.
 - Something due while the robot was off for more than 5 minutes doesn't ring late: it is listed
   as `missed` until an app has told someone (`POST /api/agenda/items/<id>/told`), at most a week.
 - Repeating ones follow the time zone they were made in, daylight saving included.
@@ -111,6 +111,11 @@ This is a convenience, not a safety or medicine alarm.
 - **Video per viewer**: a viewer that hides the camera stops getting frames
   (`set_video` on the data channel), before its video encoder.
 
+### Head movement with speech and sounds
+
+Pollen's software moves the head along with what the robot says or plays. Here that is off until
+chosen, and the choice is saved on the robot: `GET`/`POST /api/media/wobbling`.
+
 ### Start-up volume
 
 At start-up the speaker is set to the start-up volume, 75% unless changed:
@@ -120,6 +125,8 @@ At start-up the speaker is set to the start-up volume, 75% unless changed:
 
 - An app started from the data channel or at start-up and stopped from the web API no
   longer fails with "attached to a different loop" (HTTP 400).
+- The command link notices when the relay stops answering and connects again.
+- A smaller push of an antenna is enough to start the startup app or stop an alarm.
 
 ### Local mode for the JavaScript SDK
 
