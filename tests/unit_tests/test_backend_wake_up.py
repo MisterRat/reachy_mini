@@ -48,6 +48,7 @@ def _fake_backend(
         play_sound=MagicMock(),
         _on_wake_up_callback=MagicMock(),
         _move_guard=contextlib.nullcontext,
+        apply_saved_wobbling=MagicMock(),
     )
     # Bind the real predicate so these tests exercise it, not a stub.
     fake.is_awake_at_init_pose = lambda: Backend.is_awake_at_init_pose(fake)

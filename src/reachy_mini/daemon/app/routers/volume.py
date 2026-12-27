@@ -7,8 +7,11 @@ This exposes:
 - play test sound (optional)
 """
 
+import json
 import logging
+import os
 from collections.abc import Callable
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -46,6 +49,48 @@ class TestSoundResponse(BaseModel):
 
     status: str
     message: str
+
+
+# ---- Volume the robot starts with ----
+
+STARTUP_VOLUME = 75
+STARTUP_VOLUME_FILE_ENV = "REACHY_MINI_VOLUME_FILE"
+
+
+def _startup_file() -> Path:
+    return Path(
+        os.environ.get(STARTUP_VOLUME_FILE_ENV)
+        or Path.home() / ".config" / "reachy_mini" / "volume.json"
+    )
+
+
+def load_startup_volume() -> int:
+    """Return the speaker volume the robot starts with (75 unless changed)."""
+    try:
+        value = json.loads(_startup_file().read_text()).get("startup")
+    except (OSError, ValueError, AttributeError):
+        return STARTUP_VOLUME
+    return value if isinstance(value, int) and 0 <= value <= 100 else STARTUP_VOLUME
+
+
+def save_startup_volume(volume: int) -> None:
+    """Remember the speaker volume the robot starts with."""
+    if not 0 <= volume <= 100:
+        raise ValueError(f"volume must be 0-100, not {volume}")
+    path = _startup_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"startup": volume}))
+
+
+def apply_startup_volume() -> None:
+    """Set the speaker to the start-up volume (called once when the daemon starts)."""
+    volume = load_startup_volume()
+    try:
+        ok = get_volume_control().set_output_volume(volume)
+    except Exception as e:  # noqa: BLE001 - never stop the daemon over the volume
+        logger.warning(f"Couldn't set the start-up volume: {e}")
+        return
+    logger.info(f"Start-up volume {volume}%" + ("" if ok else " (failed)"))
 
 
 # ---- Helpers ----
@@ -97,6 +142,19 @@ async def set_volume(volume_req: VolumeRequest) -> VolumeResponse:
         vc.output_device.name,
         "Failed to set volume",
     )
+
+
+@router.get("/startup")
+async def get_startup_volume() -> dict[str, int]:
+    """Return the speaker volume the robot starts with."""
+    return {"volume": load_startup_volume()}
+
+
+@router.post("/startup")
+async def set_startup_volume(volume_req: VolumeRequest) -> dict[str, int]:
+    """Change the speaker volume the robot starts with (saved on the robot)."""
+    save_startup_volume(volume_req.volume)
+    return {"volume": volume_req.volume}
 
 
 @router.post("/test-sound")
