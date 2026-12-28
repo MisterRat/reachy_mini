@@ -27,6 +27,9 @@ def get_install_source(package_name: str) -> dict[str, str]:
             vcs = direct_url["vcs_info"]
             result["source"] = "git"
             result["git_ref"] = vcs.get("requested_revision", "unknown")
+            # Which repository it came from (a fork installs from its own).
+            if direct_url.get("url"):
+                result["git_url"] = direct_url["url"]
             result["commit"] = vcs.get("commit_id", "")[:8]  # Short hash
     except FileNotFoundError:
         pass  # No direct_url.json means PyPI install
