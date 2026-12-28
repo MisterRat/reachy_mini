@@ -116,6 +116,24 @@ This is a convenience, not a safety or medicine alarm.
 Pollen's software moves the head along with what the robot says or plays. Here that is off until
 chosen, and the choice is saved on the robot: `GET`/`POST /api/media/wobbling`.
 
+### Its own hotspot when the Wi-Fi is gone
+Pollen's software turns the robot's hotspot (`reachy-mini-ap`) on only when the robot starts
+without Wi-Fi, and then leaves it on until the next restart. Here:
+
+- After three minutes without Wi-Fi the hotspot comes on, also while the robot is running
+  (not when it is on a cable).
+- On the hotspot, the robot looks for the networks it knows after a minute and then every five
+  minutes, and goes back to one by itself. The hotspot may drop for some seconds while it looks.
+  If a network it can see refuses it (a changed password), it tries less and less, at most every
+  half hour.
+- While a phone or computer is on the hotspot, it stays.
+- A hotspot somebody asked for (in the app, or over Bluetooth) stays until the robot has been on
+  Wi-Fi again or restarts.
+
+### The log over Bluetooth needs the PIN
+Pollen's Bluetooth service gives the robot's live log to any device in range. Here the device has
+to enter the PIN first, as for the other commands, and other devices can't read along.
+
 ### Start-up volume
 
 At start-up the speaker is set to the start-up volume, 75% unless changed:

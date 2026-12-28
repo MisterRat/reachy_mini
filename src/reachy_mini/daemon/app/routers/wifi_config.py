@@ -20,6 +20,7 @@ from fastapi import APIRouter, HTTPException
 from nmcli._exception import NotExistException
 from pydantic import BaseModel
 
+from reachy_mini.daemon.app.wifi_watch import WifiWatch
 from reachy_mini.utils.hardware_id import get_pin
 
 HOTSPOT_SSID = "reachy-mini-ap"
@@ -114,6 +115,7 @@ def setup_hotspot(
 
     def hotspot() -> None:
         with busy_lock:
+            watch.chosen = True  # asked for: it stays on until the robot restarts
             setup_wifi_connection(
                 name="Hotspot", ssid=ssid, password=password, is_hotspot=True
             )
@@ -545,5 +547,19 @@ def ensure_wifi_on_startup() -> None:
     )
 
 
+def _own_hotspot_up() -> None:
+    setup_wifi_connection(
+        name="Hotspot", ssid=HOTSPOT_SSID, password=HOTSPOT_PASSWORD, is_hotspot=True
+    )
+
+
+watch = WifiWatch(nmcli, busy_lock, _own_hotspot_up)
+
+
+def _start_up_and_watch() -> None:
+    ensure_wifi_on_startup()
+    watch.run()
+
+
 # Not joined: the scan takes seconds and would hold back the whole daemon startup.
-Thread(target=ensure_wifi_on_startup, daemon=True).start()
+Thread(target=_start_up_and_watch, daemon=True).start()
