@@ -11,9 +11,10 @@ workflows, so Pollen's files stay untouched and updates merge cleanly.
 | **Fork checks** (`fork-checks.yml`) | every pull request, push and fork release | Nothing, unless one goes red. |
 
 When something can't be done automatically (Pollen changed the same lines as
-the fork), nothing is pushed or published: an issue *Pollen update needs a
-hand* (or *Pollen release vX.Y.Z needs a hand*) lists the files and Pollen's
-commits involved. That's the moment for a session with Claude.
+the fork), nothing is pushed or published, and the run's page (*Actions*) lists
+the files and Pollen's commits involved. For the weekly sync that is only a
+note: the code isn't released yet. For a release the run fails and GitHub sends
+an email: that's the moment for a session with Claude.
 
 ## What the checks guard
 
