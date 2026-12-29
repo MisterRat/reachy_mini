@@ -41,6 +41,7 @@ def _fake_backend(*, head_pose: np.ndarray | None = None) -> SimpleNamespace:
         calls=calls,
     )
     fake._quiesce_aim_sources = MagicMock(side_effect=lambda: calls.append("quiesce"))
+    fake.apply_saved_wobbling = MagicMock()
     fake.set_motor_control_mode = MagicMock(
         side_effect=lambda mode: calls.append(f"mode:{mode.value}")
     )

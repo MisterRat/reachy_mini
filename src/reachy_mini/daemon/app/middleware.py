@@ -300,3 +300,70 @@ class LocalNetworkGuardMiddleware:
             }
         )
         await send({"type": "http.response.body", "body": body})
+
+
+class AccessTokenMiddleware:
+    """Require the access token from every client that is not the robot itself.
+
+    Applies to HTTP and WebSocket requests. Loopback clients (apps running on
+    the robot, the daemon's own services) and CORS preflights pass; anything
+    else needs ``Authorization: Bearer``, ``X-Reachy-Token`` or ``?token=``
+    (see :mod:`reachy_mini.utils.access_token`).
+    """
+
+    def __init__(self, app: ASGIApp, token: str) -> None:
+        """Wrap *app*, requiring *token* from network clients."""
+        self.app = app
+        self.token = token
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Pass authorised requests through; reject the rest with 401 / WS close 4401."""
+        from reachy_mini.utils.access_token import (
+            is_loopback,
+            token_from_request,
+            token_matches,
+        )
+
+        if scope["type"] not in ("http", "websocket"):
+            await self.app(scope, receive, send)
+            return
+        client = scope.get("client")
+        if client and is_loopback(client[0]):
+            await self.app(scope, receive, send)
+            return
+        if scope["type"] == "http" and scope.get("method") == "OPTIONS":
+            await self.app(scope, receive, send)
+            return
+        headers = {
+            name.decode("latin-1").lower(): value.decode("latin-1")
+            for name, value in scope.get("headers", [])
+        }
+        presented = token_from_request(
+            headers, scope.get("query_string", b"").decode("latin-1")
+        )
+        if token_matches(presented, self.token):
+            await self.app(scope, receive, send)
+            return
+
+        logger.info(
+            "Rejected %s %s from %s: missing or wrong access token",
+            scope["type"],
+            scope.get("path"),
+            client[0] if client else "?",
+        )
+        if scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 4401})
+            return
+        body = json.dumps({"detail": "access token required"}).encode()
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 401,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode()),
+                    (b"www-authenticate", b'Bearer realm="reachy-mini"'),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})

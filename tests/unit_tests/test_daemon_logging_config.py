@@ -179,3 +179,19 @@ def test_hub_refresh_log_redacts_provider_text(
     assert "provider-secret-marker" not in output
     assert "hf_old_token" not in output
     assert "hf_refresh_token" not in output
+
+
+def test_constant_questions_are_logged_only_when_they_fail() -> None:
+    """The conversation app asks for timers every second."""
+
+    def level(method: str, path: str, status: int) -> int:
+        record = _access_record(path)
+        record.args = ("127.0.0.1:54321", method, path, "1.1", status)
+        assert main.access_log_filter(record)
+        return record.levelno
+
+    assert level("GET", "/api/agenda", 200) == logging.DEBUG
+    assert level("GET", "/api/media/wobbling", 200) == logging.DEBUG
+    assert level("GET", "/api/agenda", 500) == logging.INFO
+    assert level("POST", "/api/media/wobbling", 200) == logging.INFO
+    assert level("GET", "/api/volume/current", 200) == logging.INFO
