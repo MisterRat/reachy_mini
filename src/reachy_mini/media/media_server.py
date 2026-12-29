@@ -363,6 +363,8 @@ class GstMediaServer:
         self._logger.setLevel(log_level)
         self._log_level = log_level
 
+        # The signalling server logs a line for every keep-alive; set the variable to see them.
+        os.environ.setdefault("WEBRTCSINK_SIGNALLING_SERVER_LOG", "warning")
         Gst.init([])
         self._loop = GLib.MainLoop()
         self._thread_bus_calls = Thread(target=lambda: self._loop.run(), daemon=True)

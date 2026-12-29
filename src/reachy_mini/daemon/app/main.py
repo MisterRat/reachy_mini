@@ -659,6 +659,13 @@ _POLLING_PATHS = (
     "/api/nfc/status",
     "/api/nfc/tag",
 )
+# Asked every second or so by the conversation app: logged only when they fail.
+_QUIET_WHEN_FINE = (
+    "/api/agenda",
+    "/api/idle",
+    "/api/media/wobbling",
+    "/api/daemon/status",
+)
 _OAUTH_CALLBACK_PATH = "/api/hf-auth/oauth/callback"
 
 # Hub embeds provider text or stored token lines in these messages.
@@ -687,7 +694,10 @@ def access_log_filter(record: logging.LogRecord) -> bool:
     normalized_path = path.rstrip("/")
     if normalized_path == _OAUTH_CALLBACK_PATH and separator:
         record.args = (*args[:2], path + "?<redacted>", *args[3:])
-    if normalized_path in _POLLING_PATHS:
+    fine = args[1] == "GET" and isinstance(args[-1], int) and args[-1] < 400
+    if normalized_path in _POLLING_PATHS or (
+        fine and normalized_path in _QUIET_WHEN_FINE
+    ):
         record.levelno = logging.DEBUG
         record.levelname = "DEBUG"
     return True

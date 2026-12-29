@@ -1745,7 +1745,7 @@ class CentralSignalingRelay:
                         body,
                     )
                     return False
-                logger.info("[Central Relay] _send_to_central OK type=%s", msg_type)
+                logger.debug("[Central Relay] _send_to_central OK type=%s", msg_type)
                 return True
         except Exception as e:
             logger.error(
