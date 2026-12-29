@@ -394,6 +394,10 @@ class CommandCharacteristic(Characteristic):
             dbus.Byte(b) for b in response.encode("utf-8")
         ]
         cmd_str = command_bytes.decode("utf-8", errors="replace").strip()
+        # A piece of the log is only for the device that asked for it.
+        self.service.response_char.only_for = (
+            device if cmd_str.upper() == "JOURNAL_READ" else None
+        )
         if cmd_str.upper() not in ("JOURNAL_READ", "WIFI_STATUS"):
             logger.info(f"Command received: {response}")
 
@@ -405,6 +409,15 @@ class ResponseCharacteristic(Characteristic):
         """Initialize the Response Characteristic."""
         super().__init__(bus, index, RESPONSE_CHAR_UUID, ["read", "notify"], service)
         self.notifying = False
+        self.only_for = None  # Device1 path that may read the value; None: anyone
+
+    @dbus.service.method(GATT_CHRC_IFACE, in_signature="a{sv}", out_signature="ay")
+    def ReadValue(self, options):
+        """Handle read, keeping the robot's log from other devices in range."""
+        device = options.get("device") if options else None
+        if self.only_for is not None and device != self.only_for:
+            return dbus.Array([], signature="y")
+        return dbus.Array(self.value, signature="y")
 
     @dbus.service.method(GATT_CHRC_IFACE, in_signature="", out_signature="")
     def StartNotify(self):
@@ -423,6 +436,7 @@ class ResponseCharacteristic(Characteristic):
 
     def send_notification(self, text: str):
         """Send a BLE notification with the given text."""
+        self.only_for = None
         self.value = [dbus.Byte(b) for b in text.encode("utf-8")]
         if self.notifying:
             self.PropertiesChanged(
@@ -972,11 +986,20 @@ class BluetoothCommandService:
             except Exception as e:
                 logger.error(f"Error executing command: {e}")
             return "OK: System running"
-        elif command_str.upper() == "JOURNAL_START":
+        # The log can hold what people said to the robot and what it answered: only for
+        # the device that entered the PIN. Reading goes on after the session's time is
+        # up, as following a log takes longer; it ends when that device disconnects.
+        elif upper == "JOURNAL_START":
+            if not self._is_authed(device):
+                return "ERROR: Not connected. Please authenticate first."
             return self._start_journal()
-        elif command_str.upper() == "JOURNAL_READ":
+        elif upper in ("JOURNAL_READ", "JOURNAL_STOP") and (
+            device is None or device != self._authed_device
+        ):
+            return "ERROR: Not connected. Please authenticate first."
+        elif upper == "JOURNAL_READ":
             return self._read_journal()
-        elif command_str.upper() == "JOURNAL_STOP":
+        elif upper == "JOURNAL_STOP":
             self._stop_journal()
             return "OK: Journal streaming stopped"
         elif command_str.startswith("PIN_"):
@@ -1244,7 +1267,15 @@ class BluetoothCommandService:
         self._authed_until = 0.0
         self._authed_device = None
         self._stop_journal()
+        self._forget_response()
         self._reassert_advertising()
+
+    def _forget_response(self) -> None:
+        """Clear the last answer, so the next device can't read it."""
+        if self.app is not None:
+            response = self.app.services[0].response_char
+            response.value = []
+            response.only_for = None
 
     def _apply_persisted_name(self) -> bool:
         """Advertise the user-set robot name if it differs from the current one.

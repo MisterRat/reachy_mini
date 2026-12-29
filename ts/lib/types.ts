@@ -114,7 +114,27 @@ export interface RobotState {
 
 /** SDK constructor options. */
 export interface ReachyMiniOptions {
+    /**
+     * Where to negotiate WebRTC sessions.
+     *
+     * - `https://…` (default: the hosted central relay): Hugging Face login
+     *   required, works from anywhere.
+     * - `ws://<robot>:8443` / `wss://…`: **local mode**. Talks directly to the
+     *   GStreamer signalling server the robot's daemon runs, on your own
+     *   network. No account, no token, no internet. `localSignalingUrl(host)`
+     *   builds this URL.
+     */
     signalingUrl?: string;
+    /**
+     * ICE servers for the peer connection. Default: none in local mode
+     * (LAN host candidates only), Google's public STUN server otherwise.
+     */
+    iceServers?: RTCIceServer[];
+    /**
+     * Local mode: the robot's access token, when it requires one (sent as
+     * `?token=` on the signalling WebSocket). Not needed for the hosted relay.
+     */
+    token?: string;
     /**
      * @deprecated The SDK no longer acquires the user's microphone. A silent
      * placeholder audio sender is always set up so apps can `replaceTrack`
@@ -567,6 +587,23 @@ export interface ReachyMiniInstance extends EventTarget {
         moveName: string,
         opts?: { dataset?: string; initialGotoDuration?: number },
     ): boolean;
+    /**
+     * Like `playRecordedMove()`, but resolves once the daemon acks the
+     * dispatch, i.e. when the move was loaded and handed to the player.
+     * `true` on success, `false` when the daemon couldn't load the move
+     * (unknown name, missing dataset) or another move is running, `null` on
+     * the fail-open timeout (`timeoutMs` defaults to 120 s: the ack may sit
+     * behind a cold dataset download). Rejects when the channel isn't open.
+     * `true` doesn't mean the move finished - see the implementation notes.
+     */
+    playRecordedMoveAndWait(
+        moveName: string,
+        opts?: {
+            dataset?: string;
+            initialGotoDuration?: number;
+            timeoutMs?: number;
+        },
+    ): Promise<boolean | null>;
     /**
      * Stop whatever move is currently playing on the daemon (recorded move,
      * uploaded move, goto), silencing its bundled sound too. Fire-and-forget

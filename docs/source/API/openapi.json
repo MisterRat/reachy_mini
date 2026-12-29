@@ -6,6 +6,344 @@
     "description": "HTTP and WebSocket API exposed by the Reachy Mini daemon. Interactive Swagger docs are available at `/docs` when the daemon is running."
   },
   "paths": {
+    "/api/agenda": {
+      "get": {
+        "summary": "Get Agenda",
+        "description": "Return the timers, alarms, reminders and lists.",
+        "operationId": "get_agenda_api_agenda_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Agenda Api Agenda Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/items": {
+      "post": {
+        "summary": "Add Item",
+        "description": "Add a timer, an alarm or a reminder.",
+        "operationId": "add_item_api_agenda_items_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Add Item Api Agenda Items Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/items/{item_id}": {
+      "delete": {
+        "summary": "Remove Item",
+        "description": "Delete one, ringing or not.",
+        "operationId": "remove_item_api_agenda_items__item_id__delete",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Remove Item Api Agenda Items  Item Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/items/{item_id}/told": {
+      "post": {
+        "summary": "Told Item",
+        "description": "Note that an app has spoken about a ringing or missed item.",
+        "operationId": "told_item_api_agenda_items__item_id__told_post",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Told Item Api Agenda Items  Item Id  Told Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/stop": {
+      "post": {
+        "summary": "Stop Ringing",
+        "description": "Stop everything that rings.",
+        "operationId": "stop_ringing_api_agenda_stop_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Stop Ringing Api Agenda Stop Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/snooze": {
+      "post": {
+        "summary": "Snooze",
+        "description": "Stop what rings, and ring again later.",
+        "operationId": "snooze_api_agenda_snooze_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Snooze"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Snooze Api Agenda Snooze Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/lists/add": {
+      "post": {
+        "summary": "List Add",
+        "description": "Add entries to a list (made if it isn't there).",
+        "operationId": "list_add_api_agenda_lists_add_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListEntries"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response List Add Api Agenda Lists Add Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/lists/remove": {
+      "post": {
+        "summary": "List Remove",
+        "description": "Take an entry off a list, or delete the whole list.",
+        "operationId": "list_remove_api_agenda_lists_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response List Remove Api Agenda Lists Remove Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agenda/{what}": {
+      "delete": {
+        "summary": "Clear",
+        "description": "Delete all timers, alarms and reminders, or all lists.",
+        "operationId": "clear_api_agenda__what__delete",
+        "parameters": [
+          {
+            "name": "what",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "items",
+                "lists"
+              ],
+              "type": "string",
+              "title": "What"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Clear Api Agenda  What  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/apps/list-available/{source_kind}": {
       "get": {
         "summary": "List Available Apps",
@@ -620,6 +958,83 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/camera/photo/allowed": {
+      "get": {
+        "summary": "Get Pictures Allowed",
+        "description": "Whether AI apps may take pictures (off until the owner turns it on).",
+        "operationId": "get_pictures_allowed_api_camera_photo_allowed_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PicturesAllowed"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Set Pictures Allowed",
+        "description": "Allow or stop pictures for AI apps, at once; saved on the robot.",
+        "operationId": "set_pictures_allowed_api_camera_photo_allowed_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PicturesAllowed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PicturesAllowed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/camera/photo": {
+      "get": {
+        "summary": "Get Camera Photo",
+        "description": "Take one picture with the robot's camera and return it as a JPEG.\n\nWaits a few seconds for a move in progress to finish, so the picture shows\nwhere the head was asked to look. The picture is not kept on the robot.",
+        "operationId": "get_camera_photo_api_camera_photo_get",
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "403": {
+            "description": "The owner hasn't allowed pictures."
+          },
+          "503": {
+            "description": "The camera can't take a picture right now."
           }
         }
       }
@@ -1372,6 +1787,66 @@
         }
       }
     },
+    "/api/idle": {
+      "get": {
+        "summary": "Get Idle",
+        "description": "Return the idle settings and what the robot is doing.",
+        "operationId": "get_idle_api_idle_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Idle Api Idle Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Set Idle",
+        "description": "Change idle settings (saved on the robot).",
+        "operationId": "set_idle_api_idle_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdleUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Set Idle Api Idle Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/kinematics/info": {
       "get": {
         "summary": "Get Kinematics Info",
@@ -1613,6 +2088,70 @@
         }
       }
     },
+    "/api/media/wobbling": {
+      "get": {
+        "summary": "Get Wobbling",
+        "description": "Return whether the head moves along with speech and sounds (the saved choice; apps follow it).",
+        "operationId": "get_wobbling_api_media_wobbling_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "type": "object",
+                  "title": "Response Get Wobbling Api Media Wobbling Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Set Wobbling",
+        "description": "Change and save whether the head moves along with speech and sounds.",
+        "operationId": "set_wobbling_api_media_wobbling_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WobblingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "type": "object",
+                  "title": "Response Set Wobbling Api Media Wobbling Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/media/wobbling/enable": {
       "post": {
         "summary": "Enable Wobbling",
@@ -1699,6 +2238,66 @@
                   },
                   "type": "object",
                   "title": "Response Enable Tracking Api Media Tracking Enable Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/media/tracking/rate": {
+      "get": {
+        "summary": "Get Tracking Rate",
+        "description": "Return how closely the head follows faces, and the choices (checks per second).",
+        "operationId": "get_tracking_rate_api_media_tracking_rate_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Tracking Rate Api Media Tracking Rate Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Set Tracking Rate",
+        "description": "Change and save how closely the head follows faces (smooth 10/s, balanced 5/s, light 2/s).",
+        "operationId": "set_tracking_rate_api_media_tracking_rate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackingRateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Set Tracking Rate Api Media Tracking Rate Post"
                 }
               }
             }
@@ -2823,6 +3422,70 @@
         }
       }
     },
+    "/api/volume/startup": {
+      "get": {
+        "summary": "Get Startup Volume",
+        "description": "Return the speaker volume the robot starts with.",
+        "operationId": "get_startup_volume_api_volume_startup_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Get Startup Volume Api Volume Startup Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Set Startup Volume",
+        "description": "Change the speaker volume the robot starts with (saved on the robot).",
+        "operationId": "set_startup_volume_api_volume_startup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VolumeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Set Startup Volume Api Volume Startup Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/volume/test-sound": {
       "post": {
         "summary": "Play Test Sound",
@@ -3174,6 +3837,20 @@
             },
             "type": "array",
             "title": "D"
+          },
+          "calibration_size": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Calibration Size"
+          },
+          "crop": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Crop"
           }
         },
         "type": "object",
@@ -3182,10 +3859,12 @@
           "available_resolutions",
           "default_resolution",
           "K",
-          "D"
+          "D",
+          "calibration_size",
+          "crop"
         ],
         "title": "CameraSpecsResponse",
-        "description": "Full camera specifications as detected by the daemon."
+        "description": "Full camera specifications as detected by the daemon.\n\n``K`` and ``D`` are in ``calibration_size`` pixels; the default stream\nshows the ``crop`` (x, y, w, h) region of that frame, so its matrix is\n``fx * w_stream / w``, ``cx = (cx - x) * w_stream / w`` (same for y)."
       },
       "DaemonState": {
         "type": "string",
@@ -3782,6 +4461,110 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "IdleUpdate": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "breathing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breathing"
+          },
+          "look_around": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Look Around"
+          },
+          "antennas": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Antennas"
+          },
+          "moves": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moves"
+          },
+          "pace": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "calm",
+                  "normal",
+                  "lively"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pace"
+          },
+          "start_after_s": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3600.0,
+                "minimum": 5.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start After S"
+          },
+          "time_limit_min": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1440.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Limit Min"
+          }
+        },
+        "type": "object",
+        "title": "IdleUpdate",
+        "description": "Fields to change; anything left out keeps its current value."
+      },
       "ImuData": {
         "properties": {
           "accelerometer": {
@@ -3867,6 +4650,55 @@
         ],
         "title": "JobStatus",
         "description": "Enum for job status."
+      },
+      "ListEntries": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "entries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "entries"
+        ],
+        "title": "ListEntries",
+        "description": "Entries to add to a list."
+      },
+      "ListEntry": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ListEntry",
+        "description": "One entry of a list, by id or by its words; none: the whole list."
       },
       "Matrix4x4Pose": {
         "properties": {
@@ -4019,6 +4851,71 @@
         ],
         "title": "MujocoBackendStatus",
         "description": "Status of the Mujoco backend."
+      },
+      "NewItem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "timer",
+              "alarm",
+              "reminder"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "default": ""
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "tz": {
+            "type": "string",
+            "title": "Tz",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "NewItem",
+        "description": "A timer (seconds), or an alarm or reminder (seconds, or at + tz, with days to repeat)."
       },
       "NfcDump": {
         "properties": {
@@ -4450,6 +5347,20 @@
         "title": "NfcWriteResult",
         "description": "Result of a write attempt.\n\n``error`` is a stable code rather than a sentence: ``NO_TAG``,\n``TOO_LONG``, ``LOCKED``, ``UNKNOWN_TAG``, ``WRITE_REFUSED``,\n``WRITE_ERROR``, ``COLLISION``, ``NOT_CONNECTED``, ``LINK_LOST``,\n``BUSY``, ``DRIVER_MISSING``.\n\n``WRITE_REFUSED``: the tag refused a page (locked or password-protected\npage on a tag otherwise declared writable). When the refusal comes after\nthe first page, the tag now reads as blank: its previous content is lost.\nThe same applies to ``NO_TAG`` when the tag is removed during the write.\n``BUSY``: another operation holds the reader, nothing was written."
       },
+      "PicturesAllowed": {
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allowed"
+        ],
+        "title": "PicturesAllowed",
+        "description": "Whether AI apps may take pictures."
+      },
       "PlaySoundRequest": {
         "properties": {
           "file": {
@@ -4656,6 +5567,18 @@
         "title": "RobotNameResponse",
         "description": "The robot's current display name (``null`` only if none is resolvable)."
       },
+      "Snooze": {
+        "properties": {
+          "minutes": {
+            "type": "number",
+            "title": "Minutes",
+            "default": 10
+          }
+        },
+        "type": "object",
+        "title": "Snooze",
+        "description": "How long to wait before ringing again."
+      },
       "SourceKind": {
         "type": "string",
         "enum": [
@@ -4787,6 +5710,25 @@
         "title": "TokenResponse",
         "description": "Response model for token operations."
       },
+      "TrackingRateRequest": {
+        "properties": {
+          "rate": {
+            "type": "string",
+            "enum": [
+              "smooth",
+              "balanced",
+              "light"
+            ],
+            "title": "Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rate"
+        ],
+        "title": "TrackingRateRequest",
+        "description": "How closely the head follows faces: more checks a second cost the robot more CPU."
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -4867,6 +5809,20 @@
         ],
         "title": "VolumeResponse",
         "description": "Response model for volume operations."
+      },
+      "WobblingRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "WobblingRequest",
+        "description": "Whether the head moves along with what the robot says and plays."
       },
       "XYZRPYPose": {
         "properties": {

@@ -164,3 +164,46 @@ def test_authed_disconnect_clears_even_when_another_central_is_tracked(
     assert svc._is_authed(USER_A) is False
     # B is still on the link, so it stays tracked.
     assert svc._connected_device_path == USER_B
+
+
+def test_the_log_needs_the_pin(svc, monkeypatch):
+    """Anyone in Bluetooth range could follow the robot's log, with what people said."""
+    monkeypatch.setattr(svc, "_start_journal", lambda: "OK: Journal streaming started")
+    monkeypatch.setattr(svc, "_read_journal", lambda: "a line of the log")
+    for command in (b"JOURNAL_START", b"JOURNAL_READ", b"JOURNAL_STOP"):
+        assert "Not connected" in svc._handle_command(command, USER_A)
+        assert "Not connected" in svc._handle_command(command, None)
+
+    svc._handle_command(b"PIN_12345", USER_A)
+    assert svc._handle_command(b"JOURNAL_START", USER_A).startswith("OK")
+    assert svc._handle_command(b"JOURNAL_READ", USER_A) == "a line of the log"
+    for command in (b"JOURNAL_START", b"JOURNAL_READ", b"JOURNAL_STOP"):
+        assert "Not connected" in svc._handle_command(command, USER_B)
+
+    # Following the log isn't cut off when the session's time is up …
+    svc._authed_until = 0.0
+    assert svc._handle_command(b"JOURNAL_READ", USER_A) == "a line of the log"
+    # … but it can't be started again without the PIN.
+    assert "Not connected" in svc._handle_command(b"JOURNAL_START", USER_A)
+
+
+def test_another_device_cannot_read_the_answer_with_the_log(svc, monkeypatch):
+    """The answer stays readable on the RESPONSE characteristic: not for others."""
+    monkeypatch.setattr(svc, "_reassert_advertising", lambda: None)
+    monkeypatch.setattr(svc, "_read_journal", lambda: "a line of the log")
+    monkeypatch.setattr(bt.dbus, "Byte", lambda b: b, raising=False)
+    monkeypatch.setattr(bt.dbus, "Array", lambda v, signature: list(v), raising=False)
+    service = MagicMock()
+    response = bt.ResponseCharacteristic(None, 1, service)
+    service.response_char = response
+    command = bt.CommandCharacteristic(None, 0, service, svc._handle_command)
+    svc.app = MagicMock(services=[service])
+
+    command.WriteValue(b"PIN_12345", {"device": USER_A})
+    assert response.ReadValue({"device": USER_B})  # nothing private
+    command.WriteValue(b"JOURNAL_READ", {"device": USER_A})
+    assert bytes(response.ReadValue({"device": USER_A})) == b"a line of the log"
+    assert response.ReadValue({"device": USER_B}) == []
+    assert response.ReadValue({}) == []
+    svc._on_central_disconnected()
+    assert response.ReadValue({"device": USER_B}) == []

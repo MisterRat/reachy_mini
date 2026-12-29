@@ -41,6 +41,13 @@ async def _run_update(
             raise
 
 
+def _refuse_offline() -> None:
+    from reachy_mini.utils.offline import OFFLINE_MESSAGE, offline_mode
+
+    if offline_mode():
+        raise HTTPException(status_code=403, detail=OFFLINE_MESSAGE)
+
+
 @router.get("/install-source")
 def install_source() -> dict[str, str]:
     """Get current install source: version, source type (pypi/git/editable), and git ref if applicable."""
@@ -50,6 +57,7 @@ def install_source() -> dict[str, str]:
 @router.get("/available")
 def available(pre_release: bool = False) -> dict[str, dict[str, dict[str, bool | str]]]:
     """Check if an update is available for Reachy Mini Wireless."""
+    _refuse_offline()
     if busy_lock.locked():
         raise HTTPException(status_code=400, detail="Update is in progress")
 
@@ -76,6 +84,7 @@ def available(pre_release: bool = False) -> dict[str, dict[str, dict[str, bool |
 @router.post("/start")
 def start_update(pre_release: bool = False) -> dict[str, str]:
     """Start the update process for Reachy Mini Wireless version."""
+    _refuse_offline()
     if busy_lock.locked():
         raise HTTPException(status_code=400, detail="Update already in progress")
 
@@ -101,6 +110,7 @@ GITHUB_REPO = "pollen-robotics/reachy_mini"
 @router.get("/validate-ref")
 def validate_ref(git_ref: str) -> dict[str, bool | str]:
     """Check if a git ref (tag/branch) exists on GitHub."""
+    _refuse_offline()
     if not git_ref.strip():
         raise HTTPException(status_code=400, detail="Git ref cannot be empty")
 
@@ -117,6 +127,7 @@ def validate_ref(git_ref: str) -> dict[str, bool | str]:
 @router.post("/start-from-ref")
 def start_update_from_ref(git_ref: str) -> dict[str, str]:
     """Start update from a specific git ref (tag or branch)."""
+    _refuse_offline()
     if busy_lock.locked():
         raise HTTPException(status_code=400, detail="Update already in progress")
 

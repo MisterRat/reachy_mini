@@ -8,6 +8,7 @@ from datetime import date, datetime
 import aiohttp
 from huggingface_hub import HfApi
 
+from reachy_mini.utils.offline import offline_mode
 from reachy_mini.utils.proxy import proxy_for
 
 from .. import AppInfo, SourceKind
@@ -185,6 +186,8 @@ async def _fetch_space_data(
 
 async def list_available_apps() -> list[AppInfo]:
     """List apps available on Hugging Face Spaces."""
+    if offline_mode():
+        return []
     # Explicit proxy resolution (HTTP_PROXY/HTTPS_PROXY/NO_PROXY) —
     # deliberately NOT trust_env=True, which would also read ~/.netrc
     # and silently attach its credentials (see utils/proxy.py).
@@ -224,6 +227,8 @@ async def list_available_apps() -> list[AppInfo]:
 
 async def list_all_apps() -> list[AppInfo]:
     """List all apps available on Hugging Face Spaces (including private ones when authenticated)."""
+    if offline_mode():
+        return []
     token = hf_auth.get_hf_token()
     try:
         async with aiohttp.ClientSession(timeout=REQUEST_TIMEOUT) as session:
