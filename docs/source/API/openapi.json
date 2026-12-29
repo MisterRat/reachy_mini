@@ -1169,6 +1169,29 @@
         }
       }
     },
+    "/api/daemon/installed": {
+      "get": {
+        "summary": "Get Installed",
+        "description": "Which robot software and conversation app are installed (\"\" when it can't tell).",
+        "operationId": "get_installed_api_daemon_installed_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Get Installed Api Daemon Installed Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/daemon/robot-name": {
       "get": {
         "summary": "Get Robot Display Name",
