@@ -10,6 +10,7 @@ from reachy_mini.daemon.app import bg_job_register
 from reachy_mini.daemon.robot_app_lock import RobotAppLockStatus
 from reachy_mini.io.protocol import DaemonStatus
 from reachy_mini.utils.hardware_id import get_hardware_id
+from reachy_mini.utils.installed_versions import conversation_release, software_ref
 from reachy_mini.utils.robot_name import get_robot_name, set_robot_name
 
 from ...daemon import Daemon
@@ -85,6 +86,12 @@ async def restart_daemon(
 async def get_daemon_status(daemon: Daemon = Depends(get_daemon)) -> DaemonStatus:
     """Get the current status of the daemon."""
     return daemon.status()
+
+
+@router.get("/installed")
+def get_installed() -> dict[str, str]:
+    """Which robot software and conversation app are installed ("" when it can't tell)."""
+    return {"software": software_ref(), "conversation": conversation_release()}
 
 
 class RobotNameRequest(BaseModel):
