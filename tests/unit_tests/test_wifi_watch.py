@@ -74,7 +74,7 @@ class FakeRobot:
 
 
 def make(robot, tmp_path, joined=lambda: False):
-    return ww.WifiWatch(robot, Lock(), robot.hotspot, joined=joined, chosen_mark=tmp_path / "mark",
+    return ww.WifiWatch(robot, Lock(), robot.hotspot, devices=robot.device, joined=joined, chosen_mark=tmp_path / "mark",
                         sleep=robot.sleep, clock=lambda: robot.now)
 
 
@@ -201,3 +201,16 @@ def test_someone_joined(monkeypatch):
         raise subprocess.TimeoutExpired("iw", 10)
 
     assert ww.someone_joined(broken)  # in doubt, nobody is cut off
+
+
+def test_devices_are_read_without_sudo():
+    asked = []
+
+    def run_(cmd, **_kw):
+        asked.append(cmd)
+        return NS(stdout="wlan0:wifi:connected:My\\:Home\nlo:loopback:connected (externally):lo\neth0:ethernet:unavailable:\n")
+
+    wlan, _lo, eth = ww.devices(run_)
+    assert (wlan.device, wlan.device_type, wlan.state, wlan.connection) == ("wlan0", "wifi", "connected", "My:Home")
+    assert eth.device_type == "ethernet" and eth.connection == ""
+    assert asked[0][0] == "nmcli"

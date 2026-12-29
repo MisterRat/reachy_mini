@@ -19,6 +19,7 @@ import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,34 @@ LOOK_AT_MOST_EVERY_S = (
 )
 SCAN_SETTLE_S = 5.0
 CONNECT_WAIT_S = 30
+
+
+def devices(run: Callable[..., Any] = subprocess.run) -> list[Any]:
+    """Return the network devices, like ``nmcli.device()`` but without sudo.
+
+    Asked four times a minute: through sudo every question fills the robot's log.
+    """
+    r = run(
+        ["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+    found = []
+    for line in r.stdout.splitlines():
+        # ':' inside a name is written as '\\:'.
+        parts = [p.replace("\0", ":") for p in line.replace("\\:", "\0").split(":")]
+        if len(parts) >= 4:
+            found.append(
+                SimpleNamespace(
+                    device=parts[0],
+                    device_type=parts[1],
+                    state=parts[2],
+                    connection=parts[3],
+                )
+            )
+    return found
 
 
 def someone_joined(run: Callable[..., Any] = subprocess.run) -> bool:
@@ -82,6 +111,7 @@ class WifiWatch:
         lock: Any,
         hotspot_up: Callable[[], None],
         *,
+        devices: Callable[[], list[Any]] = devices,
         joined: Callable[[], bool] = someone_joined,
         chosen_mark: Path = CHOSEN_MARK,
         sleep: Callable[[float], None] = time.sleep,
@@ -91,6 +121,7 @@ class WifiWatch:
         self.nmcli = nmcli
         self.lock = lock
         self.hotspot_up = hotspot_up
+        self.devices = devices
         self.joined = joined
         self.chosen_mark = chosen_mark
         self.sleep = sleep
@@ -105,7 +136,7 @@ class WifiWatch:
 
     def link(self) -> str:
         """``wifi``, ``hotspot`` or ``none`` (also while still connecting)."""
-        for d in self.nmcli.device():
+        for d in self.devices():
             if d.device_type == "wifi" and d.state == "connected":
                 return "hotspot" if d.connection == HOTSPOT else "wifi"
         return "none"
@@ -115,7 +146,7 @@ class WifiWatch:
             d.device_type == "ethernet"
             and d.state == "connected"
             and d.device.startswith(("eth", "en"))
-            for d in self.nmcli.device()
+            for d in self.devices()
         )
 
     def _known(self) -> list[dict[str, Any]]:
